@@ -1,0 +1,271 @@
+name: Build Windows, macOS & Linux Releases
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyQt6 and PyInstaller
+        run: python -m pip install --upgrade pip PyQt6 pyinstaller
+
+      - name: Build single-file Windows .exe (--onefile)
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx `
+            --name "BioFigure-Studio-Windows-x64" `
+            --icon "icon.ico" `
+            --add-data "icon.png;." `
+            --add-data "biofigure_studio;biofigure_studio" `
+            --distpath "releases/Windows" `
+            main.py
+
+      - name: Build fast-launch Windows portable .zip (--onedir)
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed `
+            --name "BioFigure Studio" `
+            --icon "icon.ico" `
+            --add-data "icon.png;." `
+            --add-data "biofigure_studio;biofigure_studio" `
+            --distpath "releases/Windows-onedir" `
+            main.py
+          Compress-Archive -Path "releases/Windows-onedir/BioFigure Studio" `
+            -DestinationPath "releases/Windows/BioFigure-Studio-Windows-x64-portable.zip" -Force
+
+      - name: Smoke test Windows app & built executables
+        run: |
+          python .github/scripts/smoke_test.py --binary "releases/Windows/BioFigure-Studio-Windows-x64.exe" --wait 8
+          python .github/scripts/smoke_test.py --binary "releases/Windows-onedir/BioFigure Studio/BioFigure Studio.exe" --wait 5
+
+      - name: Upload Windows artifacts (.exe & portable .zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BioFigure-Studio-Windows-x64
+          path: |
+            releases/Windows/BioFigure-Studio-Windows-x64.exe
+            releases/Windows/BioFigure-Studio-Windows-x64-portable.zip
+
+  build-macos:
+    name: Build macOS (arm64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyQt6 and PyInstaller
+        run: python -m pip install --upgrade pip PyQt6 pyinstaller
+
+      - name: Build standalone macOS .app (arm64)
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir \
+            --name "BioFigure Studio" \
+            --icon "icon.icns" \
+            --osx-bundle-identifier "io.github.alanchang2002.biofigurestudio" \
+            --add-data "icon.png:." \
+            --add-data "biofigure_studio:biofigure_studio" \
+            --distpath "releases/macOS" \
+            main.py
+          APP_VER=$(python -c 'from biofigure_studio import __version__; print(__version__.lstrip("v"))')
+          plutil -replace CFBundleShortVersionString -string "$APP_VER" "releases/macOS/BioFigure Studio.app/Contents/Info.plist"
+          codesign --force --deep --sign - "releases/macOS/BioFigure Studio.app"
+          codesign --verify --deep --strict "releases/macOS/BioFigure Studio.app"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "releases/macOS/BioFigure Studio.app" \
+            "releases/macOS/BioFigure-Studio-macOS-arm64.zip"
+
+      - name: Smoke test macOS app & built .app (arm64)
+        run: python .github/scripts/smoke_test.py --binary "releases/macOS/BioFigure Studio.app/Contents/MacOS/BioFigure Studio" --wait 5
+
+      - name: Upload macOS .app zip artifact (arm64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BioFigure-Studio-macOS-arm64
+          path: releases/macOS/BioFigure-Studio-macOS-arm64.zip
+
+  build-linux:
+    name: Build Linux (.AppImage & .deb)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Qt6 runtime & packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libegl1 libgl1 libxkbcommon0 libdbus-1-3 libxcb-cursor0 \
+            libfontconfig1 desktop-file-utils dpkg-dev
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PyQt6 and PyInstaller
+        run: python -m pip install --upgrade pip PyQt6 pyinstaller
+
+      - name: Build Linux bundle with PyInstaller
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed \
+            --name "biofigure-studio" \
+            --add-data "icon.png:." \
+            --add-data "biofigure_studio:biofigure_studio" \
+            --distpath "dist-linux" \
+            main.py
+
+      - name: Smoke test Linux app & built binary
+        run: python .github/scripts/smoke_test.py --binary "dist-linux/biofigure-studio/biofigure-studio" --wait 5
+
+      - name: Package Linux .AppImage and .deb
+        run: |
+          set -euo pipefail
+          mkdir -p releases/Linux
+          APP_VER=$(python -c 'from biofigure_studio import __version__; print(__version__.lstrip("v"))')
+
+          # Resize icon.png (1024x1024) to 256x256 PNG for standard Linux desktop hicolor theme
+          python -c '
+          from PyQt6.QtCore import Qt
+          from PyQt6.QtGui import QImage
+          img = QImage("icon.png").scaled(256, 256, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+          assert img.save("biofigure-studio-256.png")
+          '
+
+          # --- 1. Build AppImage ---
+          rm -rf AppDir squashfs-root
+          mkdir -p AppDir/usr/lib/biofigure-studio
+          mkdir -p AppDir/usr/share/applications
+          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -r dist-linux/biofigure-studio/* AppDir/usr/lib/biofigure-studio/
+          cp biofigure-studio-256.png AppDir/usr/share/icons/hicolor/256x256/apps/biofigure-studio.png
+          cp biofigure-studio-256.png AppDir/biofigure-studio.png
+
+          cat << 'EOF' > AppDir/biofigure-studio.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=BioFigure Studio
+          Comment=Fluorescence microscopy & flow cytometry figure layout studio
+          Exec=biofigure-studio
+          Icon=biofigure-studio
+          Categories=Science;Education;Graphics;
+          Terminal=false
+          EOF
+          cp AppDir/biofigure-studio.desktop AppDir/usr/share/applications/biofigure-studio.desktop
+          desktop-file-validate AppDir/biofigure-studio.desktop
+
+          cat << 'EOF' > AppDir/AppRun
+          #!/bin/bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          exec "${HERE}/usr/lib/biofigure-studio/biofigure-studio" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+
+          curl -sSL -o appimagetool.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool.AppImage
+          ./appimagetool.AppImage --appimage-extract
+          ARCH=x86_64 ./squashfs-root/AppRun AppDir releases/Linux/BioFigure-Studio-Linux-x86_64.AppImage
+          chmod +x releases/Linux/BioFigure-Studio-Linux-x86_64.AppImage
+
+          # --- 2. Build Debian (.deb) package ---
+          rm -rf deb-pkg
+          mkdir -p deb-pkg/DEBIAN
+          mkdir -p deb-pkg/opt/biofigure-studio
+          mkdir -p deb-pkg/usr/bin
+          mkdir -p deb-pkg/usr/share/applications
+          mkdir -p deb-pkg/usr/share/icons/hicolor/256x256/apps
+          cp -r dist-linux/biofigure-studio/* deb-pkg/opt/biofigure-studio/
+          cp biofigure-studio-256.png deb-pkg/usr/share/icons/hicolor/256x256/apps/biofigure-studio.png
+          cp AppDir/biofigure-studio.desktop deb-pkg/usr/share/applications/biofigure-studio.desktop
+
+          cat << 'EOF' > deb-pkg/usr/bin/biofigure-studio
+          #!/bin/bash
+          exec /opt/biofigure-studio/biofigure-studio "$@"
+          EOF
+          chmod 755 deb-pkg/usr/bin/biofigure-studio
+
+          cat << EOF > deb-pkg/DEBIAN/control
+          Package: biofigure-studio
+          Version: ${APP_VER}
+          Section: science
+          Priority: optional
+          Architecture: amd64
+          Maintainer: AlanChang-2002 <https://github.com/AlanChang-2002/BioFigure_Studio>
+          Depends: libgl1, libegl1, libxkbcommon0, libfontconfig1, libdbus-1-3, libxcb-cursor0
+          Description: Native PyQt6 layout studio for fluorescence microscopy & flow cytometry figures
+           Assemble publication-ready fluorescence microscopy multi-channel grids
+           and flow cytometry panels and export editable PowerPoint (.pptx), Word
+           tables, high-DPI PNG, or vector SVG completely offline.
+          EOF
+
+          dpkg-deb --build --root-owner-group deb-pkg releases/Linux/BioFigure-Studio-Linux-amd64.deb
+          dpkg-deb --info releases/Linux/BioFigure-Studio-Linux-amd64.deb
+
+      - name: Upload Linux artifacts (.AppImage & .deb)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BioFigure-Studio-Linux
+          path: |
+            releases/Linux/BioFigure-Studio-Linux-x86_64.AppImage
+            releases/Linux/BioFigure-Studio-Linux-amd64.deb
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ### Downloads
+            - **Windows (Single-file `.exe`)**: `BioFigure-Studio-Windows-x64.exe` (double-click to run directly)
+            - **Windows (Fast-launch `.zip`)**: `BioFigure-Studio-Windows-x64-portable.zip` (unzip and run `BioFigure Studio.exe` for instant startup)
+            - **macOS (Apple Silicon / M1–M4)**: `BioFigure-Studio-macOS-arm64.zip` (unzip and open `BioFigure Studio.app`)
+            - **Linux (Portable AppImage)**: `BioFigure-Studio-Linux-x86_64.AppImage` (`chmod +x` and run)
+            - **Linux (Ubuntu / Debian)**: `BioFigure-Studio-Linux-amd64.deb` (`sudo apt install ./BioFigure-Studio-Linux-amd64.deb`)
+
+            <details>
+            <summary><strong>First-launch security prompt on macOS or Windows?</strong></summary>
+
+            BioFigure Studio is open-source and runs **100% locally offline**. Because builds are not signed with paid Apple / Microsoft commercial certificates, a one-time OS prompt may appear on first launch:
+            - **macOS**: Click **Done** → **System Settings → Privacy & Security** → **Open Anyway** (or run `xattr -rd com.apple.quarantine "/Applications/BioFigure Studio.app"`).
+            - **Windows**: Click **More info** → **Run anyway**.
+
+            </details>
+          files: |
+            release-assets/*.exe
+            release-assets/*.zip
+            release-assets/*.AppImage
+            release-assets/*.deb

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+releases/
+*.spec
+.venv/
+venv/
+env/
+
+# macOS / Windows / IDE
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local user memory & exported test outputs
+.biofigure_studio_memory.json
+*.bfproj
+*.pptx
+*.svg

@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "biofigure-studio"
+version = "2.1.0"
+description = "Fast native PyQt6 layout studio for publication-ready fluorescence microscopy and flow cytometry figures with editable PPTX export."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "AlanChang-2002" }
+]
+keywords = [
+  "bioinformatics",
+  "fluorescence",
+  "microscopy",
+  "flow-cytometry",
+  "scientific-figures",
+  "pptx",
+  "pyqt6",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = [
+  "PyQt6>=6.5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/AlanChang-2002/BioFigure_Studio"
+Repository = "https://github.com/AlanChang-2002/BioFigure_Studio"
+
+[project.gui-scripts]
+biofigure-studio = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
+packages = ["biofigure_studio"]
