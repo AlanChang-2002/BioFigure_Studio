@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Tuple
 from PyQt6.QtCore import QBuffer, QIODevice, QRectF, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter
 
-from .renderer import ImageCache, compute_layout
+from .renderer import compute_layout, load_qimage
 
 # 16:9 widescreen slide in EMU (13.333 in x 7.5 in)
 SLIDE_W = 12192000
@@ -24,11 +24,11 @@ def _hex(color_str: str, fallback: str = "0F172A") -> str:
     return fallback
 
 
-def _image_to_png_bytes(path: str, target_w_px: int, target_h_px: int, cover: bool) -> bytes:
-    """Convert any image to crisp PNG bytes (aspect-cropped for fluorescence, contained for flow)."""
-    img = QImage(path)
+def _image_to_png_bytes(path: str, target_w_px: int, target_h_px: int, cover: bool) -> Tuple[bytes, int, int]:
+    """Convert any image to crisp PNG bytes with EXIF orientation applied."""
+    img = load_qimage(path)
     if img.isNull():
-        return b""
+        return b"", 0, 0
     if cover:
         iw, ih = img.width(), img.height()
         src_r = iw / ih
@@ -41,10 +41,11 @@ def _image_to_png_bytes(path: str, target_w_px: int, target_h_px: int, cover: bo
             ch = int(round(iw / dst_r))
             y0 = max(0, (ih - ch) // 2)
             img = img.copy(0, y0, iw, ch)
+    out_w, out_h = img.width(), img.height()
     buf = QBuffer()
     buf.open(QIODevice.OpenModeFlag.WriteOnly)
     img.save(buf, "PNG")
-    return bytes(buf.data())
+    return bytes(buf.data()), out_w, out_h
 
 
 def _textbox_xml(
@@ -101,7 +102,9 @@ def _textbox_xml(
         {ln_xml}
       </p:spPr>
       <p:txBody>
-        <a:bodyPr wrap="none" lIns="18000" tIns="18000" rIns="18000" bIns="18000" anchor="ctr"/>
+        <a:bodyPr wrap="square" lIns="18000" tIns="18000" rIns="18000" bIns="18000" anchor="ctr">
+          <a:normAutofit/>
+        </a:bodyPr>
         <a:lstStyle/>
         <a:p>
           <a:pPr algn="{align}"/>
@@ -246,7 +249,9 @@ def export_editable_pptx(mode: str, st: Dict[str, Any], out_path: str) -> None:
         cx, cy = slen(cell["w"]), slen(cell["h"])
         x, y = sx(cell["x"]), sy(cell["y"])
         if img_path and os.path.isfile(img_path):
-            png_bytes = _image_to_png_bytes(img_path, int(cell["w"]), int(cell["h"]), cover=(mode == "fluorescence"))
+            png_bytes, iw, ih = _image_to_png_bytes(
+                img_path, int(cell["w"]), int(cell["h"]), cover=(mode == "fluorescence")
+            )
             if png_bytes:
                 rid = f"rId{next_rel}"
                 next_rel += 1
@@ -257,16 +262,13 @@ def export_editable_pptx(mode: str, st: Dict[str, Any], out_path: str) -> None:
                     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image",
                     f"../media/{fname}",
                 ))
-                # For Flow Cytometry (contain), compute exact sub-rect to avoid stretching
+                # For Flow Cytometry (contain), compute exact post-EXIF sub-rect to avoid stretching
                 px, py, pcx, pcy = x, y, cx, cy
-                if mode == "flow":
-                    qi = QImage(img_path)
-                    if not qi.isNull():
-                        iw, ih = qi.width(), qi.height()
-                        k = min(cx / max(1, iw), cy / max(1, ih))
-                        pcx, pcy = int(round(iw * k)), int(round(ih * k))
-                        px = x + (cx - pcx) // 2
-                        py = y + (cy - pcy) // 2
+                if mode == "flow" and iw > 0 and ih > 0:
+                    k = min(cx / max(1, iw), cy / max(1, ih))
+                    pcx, pcy = int(round(iw * k)), int(round(ih * k))
+                    px = x + (cx - pcx) // 2
+                    py = y + (cy - pcy) // 2
                 shapes.append(_pic_xml(next_id, f"Image_{cell['r']}_{cell['c']}", rid, px, py, pcx, pcy))
                 next_id += 1
                 continue

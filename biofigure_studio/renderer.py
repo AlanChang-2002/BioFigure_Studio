@@ -9,9 +9,11 @@ from PyQt6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QFontMetricsF,
+    QGuiApplication,
     QImage,
+    QImageReader,
     QPainter,
-    QPainterPath,
     QPen,
     QPixmap,
     QPolygonF,
@@ -19,28 +21,95 @@ from PyQt6.QtGui import (
 
 from .i18n import DEFAULT_LANGUAGE, tr
 
+# Allow large microscopy images (e.g. 6000x6000 16-bit TIFF) to load without hitting Qt6's 256MB cap
+try:
+    QImageReader.setAllocationLimit(0)
+except Exception:
+    pass
+
+
+def load_qimage(path: str) -> QImage:
+    """Load an image with EXIF auto-orientation and normalized RGB/ARGB format."""
+    if not path or not os.path.isfile(path):
+        return QImage()
+    reader = QImageReader(path)
+    reader.setAutoTransform(True)
+    img = reader.read()
+    if img.isNull():
+        return img
+    if img.format() == QImage.Format.Format_CMYK8888:
+        img = img.convertToFormat(QImage.Format.Format_ARGB32)
+    return img
+
 
 class ImageCache:
-    """Caches loaded QPixmap objects keyed by (filepath, mtime)."""
+    """Caches loaded QPixmap objects (with EXIF orientation applied) keyed by (filepath, mtime, size)."""
 
     def __init__(self) -> None:
-        self._cache: Dict[str, Tuple[float, QPixmap]] = {}
+        self._cache: Dict[str, Tuple[int, int, Optional[QPixmap]]] = {}
 
     def get(self, path: str) -> Optional[QPixmap]:
         if not path or not os.path.isfile(path):
             return None
         try:
-            mtime = os.path.getmtime(path)
+            st = os.stat(path)
+            sig = (st.st_mtime_ns, st.st_size)
         except OSError:
             return None
         cached = self._cache.get(path)
-        if cached and cached[0] == mtime:
-            return cached[1]
-        pm = QPixmap(path)
-        if pm.isNull():
+        if cached and cached[0] == sig[0] and cached[1] == sig[1]:
+            return cached[2]
+        img = load_qimage(path)
+        if img.isNull():
+            self._cache[path] = (sig[0], sig[1], None)
             return None
-        self._cache[path] = (mtime, pm)
+        pm = QPixmap.fromImage(img)
+        if pm.isNull():
+            self._cache[path] = (sig[0], sig[1], None)
+            return None
+        self._cache[path] = (sig[0], sig[1], pm)
         return pm
+
+    def invalidate(self, path: Optional[str] = None) -> None:
+        if path is None:
+            self._cache.clear()
+        else:
+            self._cache.pop(path, None)
+
+
+def inspect_invalid_images(
+    mode: str,
+    st: Dict[str, Any],
+    cache: Optional[ImageCache] = None,
+) -> List[Dict[str, Any]]:
+    """Return active grid cells whose assigned image file is missing or unreadable/corrupt."""
+    layout = compute_layout(mode, st)
+    images = st.get("images", {}) or {}
+    issues: List[Dict[str, Any]] = []
+    for cell in layout.get("cells", []):
+        key = cell["key"]
+        raw_path = (images.get(key) or "").strip()
+        if not raw_path:
+            continue
+        if not os.path.isfile(raw_path):
+            issues.append({
+                "key": key,
+                "r": cell["r"],
+                "c": cell["c"],
+                "path": raw_path,
+                "reason": "missing",
+            })
+        else:
+            ok = (cache.get(raw_path) is not None) if cache is not None else (not load_qimage(raw_path).isNull())
+            if not ok:
+                issues.append({
+                    "key": key,
+                    "r": cell["r"],
+                    "c": cell["c"],
+                    "path": raw_path,
+                    "reason": "corrupt",
+                })
+    return issues
 
 
 def _draw_image_cover(painter: QPainter, rect: QRectF, pm: QPixmap) -> None:
@@ -73,6 +142,83 @@ def _draw_image_contain(painter: QPainter, rect: QRectF, pm: QPixmap) -> None:
     painter.drawPixmap(QRectF(dx, dy, dw, dh), pm, QRectF(0.0, 0.0, float(pw), float(ph)))
 
 
+def _needs_multiline_header(texts: List[str], font_family: str, font_size: float, bold: bool, avail_w: float) -> bool:
+    """Return True if any header text exceeds single-line width in avail_w."""
+    if not texts or avail_w <= 0:
+        return False
+    if QGuiApplication.instance() is not None:
+        f = QFont(font_family)
+        f.setPixelSize(max(8, int(round(font_size))))
+        f.setBold(bold)
+        fm = QFontMetricsF(f)
+        for t in texts:
+            if t and fm.horizontalAdvance(t) > avail_w - 4.0:
+                return True
+        return False
+    # Fallback heuristic without GUI app
+    approx_chars = max(1.0, avail_w / max(6.0, font_size * 0.6))
+    return any(len(t or "") > approx_chars for t in texts)
+
+
+def _fit_font_for_rect(
+    text: str,
+    base_font: QFont,
+    rect: QRectF,
+    align_flags: int,
+    min_px: float = 7.0,
+) -> Tuple[QFont, int]:
+    """Choose a font size and wrap flags so long labels fit inside rect without clipping."""
+    if not text or rect.width() <= 2.0 or rect.height() <= 2.0:
+        return base_font, align_flags
+
+    start_px = max(min_px, float(base_font.pixelSize() if base_font.pixelSize() > 0 else 12))
+    avail_w = max(2.0, rect.width() - 2.0)
+    avail_h = max(2.0, rect.height() - 1.0)
+
+    # 1. Fast path: single line at base size
+    f = QFont(base_font)
+    f.setPixelSize(int(round(start_px)))
+    fm = QFontMetricsF(f)
+    if "\n" not in text and fm.horizontalAdvance(text) <= avail_w and fm.height() <= avail_h + 2.0:
+        return f, align_flags
+
+    # 2. Try word wrap first, then shrink pixel size progressively until width & height fit
+    wrap_flags = int(align_flags) | int(Qt.TextFlag.TextWordWrap)
+    px = start_px
+    while px >= min_px:
+        f = QFont(base_font)
+        f.setPixelSize(max(1, int(round(px))))
+        fm = QFontMetricsF(f)
+        br = fm.boundingRect(QRectF(0.0, 0.0, avail_w, 10000.0), wrap_flags, text)
+        if br.width() <= avail_w + 1.0 and br.height() <= avail_h + 1.0:
+            return f, wrap_flags
+        px -= 1.0 if px > 12.0 else 0.5
+
+    # 3. Last resort at minimum size: allow breaking anywhere inside ultra-long unbroken tokens
+    f = QFont(base_font)
+    f.setPixelSize(max(1, int(round(min_px))))
+    return f, int(align_flags) | int(Qt.TextFlag.TextWrapAnywhere)
+
+
+def _draw_fitted_text(
+    painter: QPainter,
+    rect: QRectF,
+    text: str,
+    font: QFont,
+    color: QColor,
+    align_flags: int = int(Qt.AlignmentFlag.AlignCenter),
+    min_px: float = 7.0,
+) -> None:
+    if not text:
+        return
+    fitted_font, flags = _fit_font_for_rect(text, font, rect, align_flags, min_px=min_px)
+    painter.save()
+    painter.setFont(fitted_font)
+    painter.setPen(color)
+    painter.drawText(rect, flags, text)
+    painter.restore()
+
+
 def compute_fluoro_layout(st: Dict[str, Any]) -> Dict[str, Any]:
     rows = int(st["rows"])
     cols = int(st["cols"])
@@ -83,11 +229,18 @@ def compute_fluoro_layout(st: Dict[str, Any]) -> Dict[str, Any]:
     boxed = st.get("label_style") == "boxed"
     col_fs = float(st.get("col_font_size", 16))
     row_fs = float(st.get("row_font_size", 16))
+    font_family = st.get("font_family", "Arial")
+    bold = bool(st.get("bold_labels", True))
 
     pad = 26.0
-    left_label_w = max(36.0, row_fs * 2.1) if boxed else max(34.0, row_fs * 1.9)
+    col_multiline = _needs_multiline_header(st.get("col_labels", [])[:cols], font_family, col_fs, bold, cw)
+    row_multiline = _needs_multiline_header(st.get("row_labels", [])[:rows], font_family, row_fs, bold, ch)
+
+    base_left_w = max(36.0, row_fs * 2.1) if boxed else max(34.0, row_fs * 1.9)
+    left_label_w = max(base_left_w, row_fs * 2.95) if row_multiline else base_left_w
     left_gap = 8.0 if boxed else 6.0
-    top_header_h = max(32.0, col_fs * 1.9)
+    base_top_h = max(32.0, col_fs * 1.9)
+    top_header_h = max(base_top_h, col_fs * 2.85) if col_multiline else base_top_h
 
     grid_x = pad + left_label_w + left_gap
     grid_y = pad + top_header_h
@@ -116,7 +269,7 @@ def compute_fluoro_layout(st: Dict[str, Any]) -> Dict[str, Any]:
             "h": top_header_h - 4.0,
             "color": "#0F172A",
             "font_size": col_fs,
-            "bold": bool(st.get("bold_labels", True)),
+            "bold": bold,
         })
 
     row_labels = []
@@ -131,7 +284,7 @@ def compute_fluoro_layout(st: Dict[str, Any]) -> Dict[str, Any]:
             "h": ch,
             "color": st["row_colors"][r],
             "font_size": row_fs,
-            "bold": bool(st.get("bold_labels", True)),
+            "bold": bold,
             "boxed": boxed,
         })
 
@@ -202,9 +355,12 @@ def compute_flow_layout(st: Dict[str, Any]) -> Dict[str, Any]:
     col_fs = float(st.get("col_font_size", 16))
     axis_fs = float(st.get("axis_font_size", 15))
     gating_fs = float(st.get("gating_font_size", 13))
+    font_family = st.get("font_family", "Arial")
 
     pad = 26.0
-    y_label_w = max(30.0, axis_fs * 1.8)
+    y_texts = [(st["row_configs"][r].get("y_label") or "") for r in range(rows)]
+    y_multiline = _needs_multiline_header(y_texts, font_family, axis_fs, bold_arrow, ch)
+    y_label_w = max(30.0, axis_fs * (2.8 if y_multiline else 1.8))
     arrow_margin_l = 16.0 if bold_arrow else 14.0
     arrow_margin_b = 12.0 if bold_arrow else 10.0
     x_label_h = max(24.0, axis_fs * 1.6)
@@ -216,9 +372,10 @@ def compute_flow_layout(st: Dict[str, Any]) -> Dict[str, Any]:
     grid_w = cols * cw + max(0, cols - 1) * cgap
     total_w = grid_x + grid_w + arrow_ext_r + right_w + pad
 
-    col_header_h = max(28.0, col_fs * 1.7) if show_col else 0.0
+    col_multiline = show_col and _needs_multiline_header(st.get("col_labels", [])[:cols], font_family, col_fs, True, cw)
+    base_col_h = max(28.0, col_fs * 1.7)
+    col_header_h = (max(base_col_h, col_fs * 2.8) if col_multiline else base_col_h) if show_col else 0.0
     gating_h = max(26.0, gating_fs * 2.0) if show_gating else 0.0
-    row_top_extra = max(arrow_ext_t, gating_h) + (col_header_h if (show_col and not show_gating) else 0.0)
 
     cells = []
     col_headers = []
@@ -318,7 +475,7 @@ def compute_flow_layout(st: Dict[str, Any]) -> Dict[str, Any]:
             "width": 4.2 if bold_arrow else 1.6,
         }
 
-        gating_line_w = min(grid_w * 0.55, max(220.0, cw * 2.1))
+        gating_line_w = min(grid_w, max(220.0, cw * 2.4))
         row_blocks.append({
             "r": r,
             "panel_letter": {
@@ -356,7 +513,7 @@ def compute_flow_layout(st: Dict[str, Any]) -> Dict[str, Any]:
                 "text": (rcfg.get("x_label") or "").strip(),
                 "x": grid_x if bold_arrow else ax_x + 2.0,
                 "y": ax_y + 5.0,
-                "w": grid_w if bold_arrow else max(120.0, cw * 0.9),
+                "w": grid_w if bold_arrow else max(180.0, grid_w * 0.6),
                 "h": x_label_h,
                 "align": "center" if bold_arrow else "left",
                 "font_size": axis_fs,
@@ -403,16 +560,17 @@ def _draw_rotated_text(
 ) -> None:
     if not text:
         return
+    # After 90 deg rotation, width & height swap
+    draw_rect = QRectF(-rect.height() / 2.0, -rect.width() / 2.0, rect.height(), rect.width())
+    fitted_font, flags = _fit_font_for_rect(text, font, draw_rect, int(Qt.AlignmentFlag.AlignCenter))
     painter.save()
-    painter.setFont(font)
+    painter.setFont(fitted_font)
     painter.setPen(color)
     cx = rect.center().x()
     cy = rect.center().y()
     painter.translate(cx, cy)
     painter.rotate(angle)
-    # After 90 deg rotation, width & height swap
-    draw_rect = QRectF(-rect.height() / 2.0, -rect.width() / 2.0, rect.height(), rect.width())
-    painter.drawText(draw_rect, Qt.AlignmentFlag.AlignCenter, text)
+    painter.drawText(draw_rect, flags, text)
     painter.restore()
 
 
@@ -451,6 +609,55 @@ def _draw_arrow(painter: QPainter, x1: float, y1: float, x2: float, y2: float, w
     painter.restore()
 
 
+def _draw_broken_image_placeholder(
+    painter: QPainter,
+    rect: QRectF,
+    raw_path: str,
+    font_family: str,
+    is_hover: bool,
+    is_sel: bool,
+    lang: str,
+) -> None:
+    """Draw a distinct red warning slot when an assigned image is missing or corrupted."""
+    is_missing = not os.path.isfile(raw_path)
+    painter.save()
+    painter.fillRect(rect, QColor("#FEE2E2") if is_hover else QColor("#FEF2F2"))
+    border_color = QColor("#2563EB") if is_sel else QColor("#DC2626")
+    pen = QPen(border_color, 2.2 if (is_hover or is_sel) else 1.6, Qt.PenStyle.DashLine)
+    painter.setPen(pen)
+    painter.drawRect(rect.adjusted(1, 1, -1, -1))
+
+    f1 = QFont(font_family)
+    f1.setPixelSize(12)
+    f1.setBold(True)
+    title = tr("placeholder_missing_img" if is_missing else "placeholder_corrupt_img", lang)
+    _draw_fitted_text(
+        painter,
+        rect.adjusted(6, 10, -6, -rect.height() * 0.42),
+        f"⚠ {title}",
+        f1,
+        QColor("#B91C1C"),
+        int(Qt.AlignmentFlag.AlignCenter),
+        min_px=8.0,
+    )
+
+    fname = os.path.basename(raw_path) or raw_path
+    if len(fname) > 28:
+        fname = fname[:13] + "…" + fname[-12:]
+    f2 = QFont(font_family)
+    f2.setPixelSize(10)
+    _draw_fitted_text(
+        painter,
+        rect.adjusted(6, rect.height() * 0.52, -6, -6),
+        fname,
+        f2,
+        QColor("#7F1D1D"),
+        int(Qt.AlignmentFlag.AlignCenter),
+        min_px=7.0,
+    )
+    painter.restore()
+
+
 def render_figure(
     painter: QPainter,
     mode: str,
@@ -480,12 +687,13 @@ def render_figure(
             f = QFont(font_family)
             f.setPixelSize(int(pl["font_size"]))
             f.setBold(True)
-            painter.setFont(f)
-            painter.setPen(QColor("#0F172A"))
-            painter.drawText(
+            _draw_fitted_text(
+                painter,
                 QRectF(pl["x"], pl["y"], pl["w"], pl["h"]),
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                 pl["text"],
+                f,
+                QColor("#0F172A"),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
             )
 
         # Column headers
@@ -493,12 +701,13 @@ def render_figure(
             f = QFont(font_family)
             f.setPixelSize(int(ch["font_size"]))
             f.setBold(ch["bold"])
-            painter.setFont(f)
-            painter.setPen(QColor(ch["color"]))
-            painter.drawText(
+            _draw_fitted_text(
+                painter,
                 QRectF(ch["x"], ch["y"], ch["w"], ch["h"]),
-                Qt.AlignmentFlag.AlignCenter,
                 ch["text"],
+                f,
+                QColor(ch["color"]),
+                int(Qt.AlignmentFlag.AlignCenter),
             )
 
         # Row labels
@@ -519,9 +728,14 @@ def render_figure(
         for cell in layout["cells"]:
             rect = QRectF(cell["x"], cell["y"], cell["w"], cell["h"])
             key = cell["key"]
-            pm = cache.get(images.get(key, ""))
+            raw_path = (images.get(key) or "").strip()
+            pm = cache.get(raw_path) if raw_path else None
             if pm:
                 _draw_image_cover(painter, rect, pm)
+            elif show_placeholders and raw_path:
+                _draw_broken_image_placeholder(
+                    painter, rect, raw_path, font_family, key == hover_key, key == selected_key, lang
+                )
             elif show_placeholders:
                 painter.save()
                 is_hover = key == hover_key
@@ -539,23 +753,27 @@ def render_figure(
                 f1 = QFont(font_family)
                 f1.setPixelSize(12)
                 f1.setBold(True)
-                painter.setFont(f1)
-                painter.setPen(QColor("#475569"))
                 col_name = st["col_labels"][cell["c"]]
                 row_name = st["row_labels"][cell["r"]]
-                painter.drawText(
-                    rect.adjusted(6, 0, -6, -18),
-                    Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                _draw_fitted_text(
+                    painter,
+                    rect.adjusted(6, 6, -6, -rect.height() * 0.35),
                     f"{col_name}\n{row_name}",
+                    f1,
+                    QColor("#475569"),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    min_px=8.0,
                 )
                 f2 = QFont(font_family)
                 f2.setPixelSize(11)
-                painter.setFont(f2)
-                painter.setPen(QColor("#94A3B8"))
-                painter.drawText(
-                    rect.adjusted(6, 36, -6, 0),
-                    Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                _draw_fitted_text(
+                    painter,
+                    rect.adjusted(6, rect.height() * 0.58, -6, -6),
                     tr("placeholder_fluoro", lang),
+                    f2,
+                    QColor("#94A3B8"),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    min_px=8.0,
                 )
                 painter.restore()
             else:
@@ -600,21 +818,27 @@ def render_figure(
             f = QFont(font_family)
             f.setPixelSize(int(ch["font_size"]))
             f.setBold(ch["bold"])
-            painter.setFont(f)
-            painter.setPen(QColor(ch["color"]))
-            painter.drawText(
+            _draw_fitted_text(
+                painter,
                 QRectF(ch["x"], ch["y"], ch["w"], ch["h"]),
-                Qt.AlignmentFlag.AlignCenter,
                 ch["text"],
+                f,
+                QColor(ch["color"]),
+                int(Qt.AlignmentFlag.AlignCenter),
             )
 
         # Cells
         for cell in layout["cells"]:
             rect = QRectF(cell["x"], cell["y"], cell["w"], cell["h"])
             key = cell["key"]
-            pm = cache.get(images.get(key, ""))
+            raw_path = (images.get(key) or "").strip()
+            pm = cache.get(raw_path) if raw_path else None
             if pm:
                 _draw_image_contain(painter, rect, pm)
+            elif show_placeholders and raw_path:
+                _draw_broken_image_placeholder(
+                    painter, rect, raw_path, font_family, key == hover_key, key == selected_key, lang
+                )
             elif show_placeholders:
                 painter.save()
                 is_hover = key == hover_key
@@ -636,19 +860,27 @@ def render_figure(
                 f1 = QFont(font_family)
                 f1.setPixelSize(12)
                 f1.setBold(True)
-                painter.setFont(f1)
-                painter.setPen(QColor("#475569"))
                 col_name = st["col_labels"][cell["c"]]
                 row_short = tr("row_label_short", lang, n=cell["r"] + 1)
-                painter.drawText(rect.adjusted(6, 0, -6, -16), Qt.AlignmentFlag.AlignCenter, f"{col_name}\n{row_short}")
+                _draw_fitted_text(
+                    painter,
+                    rect.adjusted(6, 6, -6, -rect.height() * 0.35),
+                    f"{col_name}\n{row_short}",
+                    f1,
+                    QColor("#475569"),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    min_px=8.0,
+                )
                 f2 = QFont(font_family)
                 f2.setPixelSize(11)
-                painter.setFont(f2)
-                painter.setPen(QColor("#94A3B8"))
-                painter.drawText(
-                    rect.adjusted(6, 36, -6, 0),
-                    Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                _draw_fitted_text(
+                    painter,
+                    rect.adjusted(6, rect.height() * 0.58, -6, -6),
                     tr("placeholder_flow", lang),
+                    f2,
+                    QColor("#94A3B8"),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    min_px=8.0,
                 )
                 painter.restore()
             else:
@@ -669,12 +901,14 @@ def render_figure(
             f = QFont(font_family)
             f.setPixelSize(int(ql["font_size"]))
             f.setBold(True)
-            painter.setFont(f)
-            painter.setPen(QColor(ql["color"]))
-            painter.drawText(
+            _draw_fitted_text(
+                painter,
                 QRectF(ql["x"], ql["y"], ql["w"], ql["h"]),
-                Qt.AlignmentFlag.AlignCenter,
                 ql["text"],
+                f,
+                QColor(ql["color"]),
+                int(Qt.AlignmentFlag.AlignCenter),
+                min_px=8.0,
             )
 
         # Row blocks: panel letter, gating header + underline, L-arrows, Y/X/Right labels
@@ -684,12 +918,13 @@ def render_figure(
                 f = QFont(font_family)
                 f.setPixelSize(int(pl["font_size"]))
                 f.setBold(True)
-                painter.setFont(f)
-                painter.setPen(QColor("#0F172A"))
-                painter.drawText(
+                _draw_fitted_text(
+                    painter,
                     QRectF(pl["x"], pl["y"], pl["w"], pl["h"]),
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                     pl["text"],
+                    f,
+                    QColor("#0F172A"),
+                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                 )
 
             gt = rb["gating"]
@@ -697,12 +932,13 @@ def render_figure(
                 f = QFont(font_family)
                 f.setPixelSize(int(gt["font_size"]))
                 f.setBold(False)
-                painter.setFont(f)
-                painter.setPen(QColor("#0F172A"))
-                painter.drawText(
+                _draw_fitted_text(
+                    painter,
                     QRectF(gt["x"], gt["y"], gt["w"], gt["h"]),
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                     gt["text"],
+                    f,
+                    QColor("#0F172A"),
+                    int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                 )
                 painter.setPen(QPen(QColor("#0F172A"), 1.2))
                 painter.drawLine(QPointF(gt["line_x1"], gt["line_y"]), QPointF(gt["line_x2"], gt["line_y"]))
@@ -724,10 +960,12 @@ def render_figure(
                 f = QFont(font_family)
                 f.setPixelSize(int(xl["font_size"]))
                 f.setBold(xl["bold"])
-                painter.setFont(f)
-                painter.setPen(QColor("#0F172A"))
-                align = Qt.AlignmentFlag.AlignCenter if xl["align"] == "center" else (Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-                painter.drawText(QRectF(xl["x"], xl["y"], xl["w"], xl["h"]), align, xl["text"])
+                align = (
+                    int(Qt.AlignmentFlag.AlignCenter)
+                    if xl["align"] == "center"
+                    else int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                )
+                _draw_fitted_text(painter, QRectF(xl["x"], xl["y"], xl["w"], xl["h"]), xl["text"], f, QColor("#0F172A"), align)
 
             rl = rb["right_label"]
             if rl["show"] and rl["text"]:
@@ -739,12 +977,21 @@ def render_figure(
     return layout
 
 
-def render_to_qimage(mode: str, st: Dict[str, Any], cache: ImageCache, scale: float = 3.0) -> QImage:
+def render_to_qimage(
+    mode: str,
+    st: Dict[str, Any],
+    cache: ImageCache,
+    scale: float = 3.0,
+    dpi: int = 300,
+) -> QImage:
     layout = compute_layout(mode, st)
     w = max(1, int(round(layout["width"] * scale)))
     h = max(1, int(round(layout["height"] * scale)))
     img = QImage(w, h, QImage.Format.Format_ARGB32)
     img.fill(QColor("#FFFFFF"))
+    dpm = int(round(max(72, dpi) / 0.0254))
+    img.setDotsPerMeterX(dpm)
+    img.setDotsPerMeterY(dpm)
     painter = QPainter(img)
     painter.scale(scale, scale)
     render_figure(painter, mode, st, cache, show_placeholders=False)

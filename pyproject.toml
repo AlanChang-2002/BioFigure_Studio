@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "biofigure-studio"
-version = "2.1.0"
+version = "2.1.1"
 description = "Fast native PyQt6 layout studio for publication-ready fluorescence microscopy and flow cytometry figures with editable PPTX export."
 readme = "README.md"
 license = { file = "LICENSE" }

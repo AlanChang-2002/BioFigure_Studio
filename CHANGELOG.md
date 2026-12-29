@@ -2,6 +2,25 @@
 
 All notable changes to **BioFigure Studio** will be documented in this file.
 
+## [v2.1.1] - 2026-12-30
+
+### Fixed
+- **Prevent malformed `.bfproj` imports from bricking startup**: `import_project()` now strictly validates JSON structure and required fields (including non-empty `name`) before mutating or saving project memory, with automatic rollback on save failure and resilient recovery in `ProjectStore._load()`.
+- **Automatic backup of corrupted memory files**: When `~/.biofigure_studio_memory.json` is damaged, BioFigure Studio now preserves a timestamped `.corrupt.<timestamp>.bak` copy before resetting and alerts the user.
+- **Safe concurrent multi-window saves**: Added cross-platform advisory file locking, unique atomic temporary files, and disk merge-on-save so multiple open windows never overwrite each other's newly created or modified projects.
+- **True 300 DPI PNG metadata**: Exported PNGs now embed `300 DPI` (`11811 px/m`) in the PNG `pHYs` chunk instead of defaulting to 96 DPI.
+- **EXIF auto-orientation & large/CMYK/16-bit image support**: Unified `QImageReader` loading with `setAutoTransform(True)`, unlimited allocation limit (`setAllocationLimit(0)`), and CMYK-to-ARGB32 normalization across canvas preview, PNG/SVG, PPTX, and Office clipboard exports.
+- **Broken or missing image detection**: Slots with moved/deleted or corrupted images now render a clear red warning indicator on the canvas and trigger a confirmation dialog before exporting PPTX, PNG, SVG, Office Clipboard, or `.bfproj`.
+- **Drag-and-drop boundary & overflow handling**: Dropping files outside a grid slot is cleanly ignored instead of overwriting slot (0,0); excess or corrupted files now trigger clear warnings instead of being silently dropped.
+- **Long label fitting**: Long column headers, rotated channel labels, and axis labels automatically wrap and scale to fit without clipping in canvas, PNG, SVG, and PPTX (`wrap="square"` + `normAutofit`).
+- **Quadrant percentage validation**: Flow Cytometry quadrant editor now validates numeric percentages within `0–100%`, auto-normalizes `%` suffixes, rejects invalid text/out-of-range values, and warns if the quadrant sum exceeds `100%`.
+
+### Added
+- **Portable `.bfproj` bundles**: Exporting a project now creates a self-contained `.bfproj` archive embedding all referenced images (while staying backward-compatible with legacy JSON `.bfproj` files and warning if any legacy paths are missing on import).
+- **Undo / Redo (`Ctrl+Z` / `Cmd+Z`, `Ctrl+Shift+Z` / `Ctrl+Y`)**: Per-project undo/redo history with Edit menu entries and toolbar buttons, covering image clears, preset changes, drag-swaps, deletions, and layout/label edits.
+- **Data-loss confirmations**: Added confirmation before **Clear Images**, and a **Keep Custom Labels / Reset to Preset Defaults / Cancel** prompt when switching presets after customizing labels, colors, or quadrant values.
+- **Improved canvas controls**: Single left-click selects a slot without popping up the file picker; double-click picks/replaces images; drag-and-drop between slots swaps images (and Flow quadrant values); `Delete`/`Backspace` removes the selected slot's image; arrow keys navigate slots.
+
 ## [v2.1.0] - 2026-12-26
 
 ### Added

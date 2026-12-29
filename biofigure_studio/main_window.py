@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import base64
+import copy
 import os
 import re
+import time
 from html import escape
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QBuffer, QIODevice, QMimeData, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QIntValidator, QPainter, QPixmap
+from PyQt6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QIntValidator, QKeySequence, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgGenerator
 from PyQt6.QtWidgets import (
     QApplication,
@@ -41,13 +43,21 @@ from .canvas_widget import FigureCanvasWidget
 from .i18n import LANGUAGES, language_display_name, tr
 from .models import (
     ProjectStore,
+    has_custom_preset_content,
     make_flow_state,
     make_fluoro_state,
     normalize_flow_state,
     normalize_fluoro_state,
 )
 from .pptx_exporter import export_editable_pptx
-from .renderer import ImageCache, compute_layout, render_figure, render_to_qimage
+from .renderer import (
+    ImageCache,
+    compute_layout,
+    inspect_invalid_images,
+    load_qimage,
+    render_figure,
+    render_to_qimage,
+)
 
 GITHUB_PROFILE_URL = "https://github.com/AlanChang-2002"
 GITHUB_REPO_URL = "https://github.com/AlanChang-2002/BioFigure_Studio"
@@ -523,6 +533,11 @@ class MainWindow(QMainWindow):
         self._sp_cols: Optional[NumericStepper] = None
         self._col_labels_layout: Optional[QGridLayout] = None
         self._row_settings_layout: Optional[QVBoxLayout] = None
+        self._undo_stacks: Dict[str, List[Dict[str, Any]]] = {}
+        self._redo_stacks: Dict[str, List[Dict[str, Any]]] = {}
+        self._last_undo_coalesce_key: Optional[str] = None
+        self._last_undo_coalesce_ts: float = 0.0
+        self._max_undo_depth: int = 50
 
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
@@ -533,6 +548,14 @@ class MainWindow(QMainWindow):
         self._apply_translations(rebuild_inspector=False)
         self._refresh_project_list()
         self._load_active_project_into_ui()
+
+        if self.store.recovery_backup_path is not None:
+            self._show_status(
+                self._t("dlg_memory_corrupt_title")
+                + f": {self.store.recovery_backup_path.name}"
+            )
+            if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                QTimer.singleShot(200, self._notify_memory_recovery)
 
     def _t(self, key: str, **kwargs) -> str:
         return tr(key, self._lang, **kwargs)
@@ -758,10 +781,21 @@ class MainWindow(QMainWindow):
         c_h.addWidget(self.lbl_canvas_hint)
         c_h.addStretch()
 
+        self.btn_undo = QPushButton("↶")
+        self.btn_undo.setFixedWidth(30)
+        self.btn_undo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_undo.clicked.connect(self._undo)
+        self.btn_redo = QPushButton("↷")
+        self.btn_redo.setFixedWidth(30)
+        self.btn_redo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_redo.clicked.connect(self._redo)
+        c_h.addWidget(self.btn_undo)
+        c_h.addWidget(self.btn_redo)
+
         self.btn_batch = QPushButton()
         self.btn_batch.clicked.connect(self._batch_pick_images)
         self.btn_clear_imgs = QPushButton()
-        self.btn_clear_imgs.clicked.connect(self._clear_images)
+        self.btn_clear_imgs.clicked.connect(lambda _=False: self._clear_images(confirm=True))
         c_h.addWidget(self.btn_batch)
         c_h.addWidget(self.btn_clear_imgs)
 
@@ -780,6 +814,7 @@ class MainWindow(QMainWindow):
         self.canvas_scroll.setStyleSheet("background-color: #F1F5F9; border: none;")
         self.canvas = FigureCanvasWidget(self.cache, lang=self._lang)
         self.canvas.set_zoom(0.9)
+        self.canvas.aboutToMutate.connect(self._push_undo)
         self.canvas.stateChanged.connect(self._on_canvas_state_changed)
         self.canvas.statusMessage.connect(self._show_status)
         self.canvas_scroll.setWidget(self.canvas)
@@ -822,6 +857,18 @@ class MainWindow(QMainWindow):
         self.act_about.triggered.connect(self._show_about_dialog)
         app_menu.addAction(self.act_about)
 
+        # Edit menu with Undo / Redo shortcuts (Ctrl+Z / Cmd+Z, Ctrl+Shift+Z / Ctrl+Y)
+        self.edit_menu = self.menuBar().addMenu(self._t("menu_edit"))
+        self.act_undo = QAction(self._t("act_undo"), self)
+        self.act_undo.setShortcut(QKeySequence.StandardKey.Undo)
+        self.act_undo.triggered.connect(self._undo)
+        self.act_redo = QAction(self._t("act_redo"), self)
+        self.act_redo.setShortcuts([QKeySequence.StandardKey.Redo, QKeySequence("Ctrl+Y")])
+        self.act_redo.triggered.connect(self._redo)
+        self.edit_menu.addAction(self.act_undo)
+        self.edit_menu.addAction(self.act_redo)
+        self._sync_undo_actions()
+
     def _apply_translations(self, rebuild_inspector: bool = True) -> None:
         """Apply active language to all persistent UI widgets live."""
         self.setWindowTitle(self._t("window_title", version=__version__))
@@ -853,6 +900,11 @@ class MainWindow(QMainWindow):
         self.btn_imp_p.setText(self._t("btn_import_project"))
 
         self.lbl_canvas_hint.setText(self._t("canvas_hint"))
+        self.btn_undo.setToolTip(self._t("btn_undo_tip"))
+        self.btn_redo.setToolTip(self._t("btn_redo_tip"))
+        self.edit_menu.setTitle(self._t("menu_edit"))
+        self.act_undo.setText(self._t("act_undo"))
+        self.act_redo.setText(self._t("act_redo"))
         self.btn_batch.setText(self._t("btn_batch_pick"))
         self.btn_clear_imgs.setText(self._t("btn_clear_images"))
 
@@ -1007,7 +1059,7 @@ class MainWindow(QMainWindow):
         for label, key in presets:
             b = QPushButton(label)
             b.setObjectName("PresetBtn")
-            b.clicked.connect(lambda _=False, k=key: self._apply_preset(k))
+            b.clicked.connect(lambda _=False, k=key: self._apply_preset(k, confirm=True))
             v1.addWidget(b)
 
         rc_grid = QGridLayout()
@@ -1180,9 +1232,108 @@ class MainWindow(QMainWindow):
         self._building_inspector = False
 
     # ------------------------------------------------------------------
+    # Undo / Redo & Recovery Notification
+    # ------------------------------------------------------------------
+    def _notify_memory_recovery(self) -> None:
+        bp = self.store.recovery_backup_path
+        if bp is None:
+            return
+        QMessageBox.warning(
+            self,
+            self._t("dlg_memory_corrupt_title"),
+            self._t("dlg_memory_corrupt_msg", backup_path=str(bp)),
+        )
+
+    def _snapshot_active_project(self) -> Dict[str, Any]:
+        proj = self.store.active_project()
+        return copy.deepcopy({
+            "mode": proj["mode"],
+            "fluorescence": proj["fluorescence"],
+            "flow": proj["flow"],
+        })
+
+    def _push_undo(self, coalesce_key: Optional[str] = None) -> None:
+        if self._building_inspector:
+            return
+        now = time.monotonic()
+        if (
+            coalesce_key is not None
+            and coalesce_key == self._last_undo_coalesce_key
+            and (now - self._last_undo_coalesce_ts) < 2.0
+        ):
+            self._last_undo_coalesce_ts = now
+            return
+        self._last_undo_coalesce_key = coalesce_key
+        self._last_undo_coalesce_ts = now
+
+        pid = self.store.active_project()["id"]
+        stack = self._undo_stacks.setdefault(pid, [])
+        stack.append(self._snapshot_active_project())
+        if len(stack) > self._max_undo_depth:
+            del stack[: len(stack) - self._max_undo_depth]
+        self._redo_stacks[pid] = []
+        self._sync_undo_actions()
+
+    def _sync_undo_actions(self) -> None:
+        pid = self.store.active_project()["id"]
+        can_undo = bool(self._undo_stacks.get(pid))
+        can_redo = bool(self._redo_stacks.get(pid))
+        if hasattr(self, "btn_undo"):
+            self.btn_undo.setEnabled(can_undo)
+            self.btn_redo.setEnabled(can_redo)
+        if hasattr(self, "act_undo"):
+            self.act_undo.setEnabled(True)  # keep enabled so Ctrl+Z works inside QLineEdit too
+            self.act_redo.setEnabled(True)
+
+    def _undo(self) -> None:
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QLineEdit) and fw.isUndoAvailable():
+            fw.undo()
+            return
+        pid = self.store.active_project()["id"]
+        stack = self._undo_stacks.get(pid)
+        if not stack:
+            return
+        self._redo_stacks.setdefault(pid, []).append(self._snapshot_active_project())
+        snap = stack.pop()
+        proj = self.store.active_project()
+        proj["mode"] = snap["mode"]
+        proj["fluorescence"] = snap["fluorescence"]
+        proj["flow"] = snap["flow"]
+        self._last_undo_coalesce_key = None
+        self._refresh_project_list()
+        self._load_active_project_into_ui()
+        self._sync_undo_actions()
+        self._schedule_save()
+        self._show_status(self._t("status_undone"))
+
+    def _redo(self) -> None:
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QLineEdit) and fw.isRedoAvailable():
+            fw.redo()
+            return
+        pid = self.store.active_project()["id"]
+        stack = self._redo_stacks.get(pid)
+        if not stack:
+            return
+        self._undo_stacks.setdefault(pid, []).append(self._snapshot_active_project())
+        snap = stack.pop()
+        proj = self.store.active_project()
+        proj["mode"] = snap["mode"]
+        proj["fluorescence"] = snap["fluorescence"]
+        proj["flow"] = snap["flow"]
+        self._last_undo_coalesce_key = None
+        self._refresh_project_list()
+        self._load_active_project_into_ui()
+        self._sync_undo_actions()
+        self._schedule_save()
+        self._show_status(self._t("status_redone"))
+
+    # ------------------------------------------------------------------
     # State Updates & Persistence
     # ------------------------------------------------------------------
     def _schedule_save(self) -> None:
+        self.store.mark_dirty()
         self.lbl_save.setText(self._t("save_saving"))
         self._save_timer.start()
 
@@ -1190,6 +1341,8 @@ class MainWindow(QMainWindow):
         ts = self.store.save()
         self._last_saved_ts = ts
         self.lbl_save.setText(self._t("save_saved_at", ts=ts))
+        if self.store.last_save_merged_external:
+            self._refresh_project_list()
 
     def _on_canvas_state_changed(self) -> None:
         self._schedule_save()
@@ -1224,11 +1377,13 @@ class MainWindow(QMainWindow):
             b.style().polish(b)
         self.canvas.set_model(mode, self._active_state())
         self._rebuild_inspector()
+        self._sync_undo_actions()
 
     def _switch_mode(self, mode: str) -> None:
         proj = self.store.active_project()
         if proj.get("mode") == mode:
             return
+        self._push_undo()
         proj["mode"] = mode
         self._refresh_project_list()
         self._load_active_project_into_ui()
@@ -1289,14 +1444,63 @@ class MainWindow(QMainWindow):
             self._refresh_project_list()
             self._load_active_project_into_ui()
 
+    def _format_image_issues(self, issues: List[Dict[str, Any]]) -> str:
+        lines: List[str] = []
+        for item in issues[:8]:
+            key = item.get("key", "")
+            r_idx = item.get("r")
+            c_idx = item.get("c")
+            if r_idx is not None and c_idx is not None:
+                slot = f"Row {int(r_idx) + 1}, Col {int(c_idx) + 1}"
+            else:
+                slot = key
+            fname = os.path.basename(item.get("path", "")) or item.get("path", "")
+            reason_key = "issue_reason_missing" if item.get("reason", "missing") == "missing" else "issue_reason_corrupt"
+            lines.append(f"• {slot}: {fname} ({self._t(reason_key)})")
+        if len(issues) > 8:
+            lines.append(f"• ... (+{len(issues) - 8})")
+        return "\n".join(lines)
+
+    def _confirm_export_if_broken_images(self, check_both_modes: bool = False) -> bool:
+        """Check for missing/corrupt images before exporting; ask user confirmation if any exist."""
+        issues: List[Dict[str, Any]] = []
+        if check_both_modes:
+            proj = self.store.active_project()
+            for m in ("fluorescence", "flow"):
+                issues.extend(inspect_invalid_images(m, proj[m], self.cache))
+        else:
+            issues = inspect_invalid_images(self._active_mode(), self._active_state(), self.cache)
+        if not issues:
+            return True
+        ans = QMessageBox.warning(
+            self,
+            self._t("dlg_missing_export_title"),
+            self._t(
+                "dlg_missing_export_msg",
+                count=len(issues),
+                details=self._format_image_issues(issues),
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return ans == QMessageBox.StandardButton.Yes
+
     def _export_project_file(self) -> None:
+        if not self._confirm_export_if_broken_images(check_both_modes=True):
+            return
         name = _safe_filename(self.store.active_project()["name"])
         path, _ = QFileDialog.getSaveFileName(
             self, self._t("dlg_export_proj_title"), f"{name}.bfproj", self._t("filter_bfproj")
         )
         if path:
-            self.store.export_project(path)
-            self._show_status(self._t("status_exported_proj", name=os.path.basename(path)))
+            info = self.store.export_project(path)
+            emb_cnt = int((info or {}).get("embedded_count", 0))
+            if emb_cnt > 0:
+                self._show_status(
+                    self._t("status_exported_proj_embedded", count=emb_cnt, name=os.path.basename(path))
+                )
+            else:
+                self._show_status(self._t("status_exported_proj", name=os.path.basename(path)))
 
     def _import_project_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -1308,30 +1512,85 @@ class MainWindow(QMainWindow):
                 self._refresh_project_list()
                 self._load_active_project_into_ui()
                 self._show_status(self._t("status_imported_proj", name=p["name"]))
+                if self.store.last_import_missing:
+                    missing = [
+                        {
+                            "key": m["key"],
+                            "r": int(m["key"].split(",")[0]) if "," in m["key"] and m["key"].split(",")[0].isdigit() else None,
+                            "c": int(m["key"].split(",")[1]) if "," in m["key"] and m["key"].split(",")[1].isdigit() else None,
+                            "path": m["path"],
+                            "reason": "missing",
+                        }
+                        for m in self.store.last_import_missing
+                    ]
+                    QMessageBox.warning(
+                        self,
+                        self._t("dlg_import_missing_title"),
+                        self._t(
+                            "dlg_import_missing_msg",
+                            name=p["name"],
+                            count=len(missing),
+                            details=self._format_image_issues(missing),
+                        ),
+                    )
             except Exception as e:
                 QMessageBox.warning(
                     self, self._t("dlg_import_fail_title"), self._t("dlg_import_fail_msg", err=e)
                 )
 
-    def _apply_preset(self, preset_key: str) -> None:
+    def _apply_preset(self, preset_key: str, confirm: bool = False, keep_custom: bool = False) -> None:
         proj = self.store.active_project()
         mode = self._active_mode()
-        old_images = dict(self._active_state().get("images", {}))
+        old_st = self._active_state()
+
+        if confirm and has_custom_preset_content(mode, old_st):
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(self._t("dlg_preset_title"))
+            box.setText(self._t("dlg_preset_msg"))
+            btn_keep = box.addButton(self._t("btn_preset_keep"), QMessageBox.ButtonRole.AcceptRole)
+            btn_reset = box.addButton(self._t("btn_preset_reset"), QMessageBox.ButtonRole.DestructiveRole)
+            btn_cancel = box.addButton(self._t("btn_cancel"), QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(btn_keep)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked == btn_cancel or clicked is None:
+                return
+            keep_custom = clicked == btn_keep
+
+        self._push_undo()
+        old_images = dict(old_st.get("images", {}))
         if mode == "fluorescence":
             new_st = make_fluoro_state(preset_key)
             new_st["images"] = old_images
+            if keep_custom:
+                new_st["col_labels"] = list(old_st.get("col_labels", []))
+                new_st["row_labels"] = list(old_st.get("row_labels", []))
+                new_st["row_colors"] = list(old_st.get("row_colors", []))
+                new_st["panel_letter"] = old_st.get("panel_letter", "")
+                new_st["scale_text"] = old_st.get("scale_text", new_st["scale_text"])
+                new_st = normalize_fluoro_state(new_st)
             proj["fluorescence"] = new_st
         else:
             new_st = make_flow_state(preset_key)
             new_st["images"] = old_images
+            if keep_custom:
+                new_st["col_labels"] = list(old_st.get("col_labels", []))
+                new_st["row_configs"] = copy.deepcopy(old_st.get("row_configs", []))
+                new_st["quad_values"] = copy.deepcopy(old_st.get("quad_values", {}))
+                new_st = normalize_flow_state(new_st)
             proj["flow"] = new_st
+
         self._load_active_project_into_ui()
         self._schedule_save()
-        self._show_status(self._t("status_applied_preset"))
+        self._show_status(
+            self._t("status_applied_preset_kept") if keep_custom else self._t("status_applied_preset")
+        )
 
     def _set_grid_size(self, rows: int, cols: int) -> None:
         if self._building_inspector:
             return
+        self._push_undo("grid_size")
         st = self._active_state()
         st["rows"] = rows
         st["cols"] = cols
@@ -1351,6 +1610,7 @@ class MainWindow(QMainWindow):
     def _update_field(self, field: str, value: Any) -> None:
         if self._building_inspector:
             return
+        self._push_undo(f"field:{field}")
         st = self._active_state()
         st[field] = value
         self.canvas.refresh_layout()
@@ -1365,6 +1625,7 @@ class MainWindow(QMainWindow):
     def _update_fluoro_fontsize(self, val: int) -> None:
         if self._building_inspector:
             return
+        self._push_undo("fluoro_fontsize")
         st = self._active_state()
         st["col_font_size"] = val
         st["row_font_size"] = val
@@ -1374,19 +1635,21 @@ class MainWindow(QMainWindow):
     def _update_col_label(self, idx: int, val: str) -> None:
         if self._building_inspector:
             return
+        self._push_undo(f"col_label:{idx}")
         st = self._active_state()
         if 0 <= idx < len(st["col_labels"]):
             st["col_labels"][idx] = val
-            self.canvas.update()
+            self.canvas.refresh_layout()
             self._schedule_save()
 
     def _update_row_label(self, idx: int, val: str) -> None:
         if self._building_inspector:
             return
+        self._push_undo(f"row_label:{idx}")
         st = self._active_state()
         if 0 <= idx < len(st["row_labels"]):
             st["row_labels"][idx] = val
-            self.canvas.update()
+            self.canvas.refresh_layout()
             self._schedule_save()
 
     def _pick_row_color(self, idx: int) -> None:
@@ -1394,6 +1657,7 @@ class MainWindow(QMainWindow):
         cur = QColor(st["row_colors"][idx])
         c = QColorDialog.getColor(cur, self, self._t("dlg_color_title"))
         if c.isValid():
+            self._push_undo()
             st["row_colors"][idx] = c.name()
             self.canvas.update()
             self._building_inspector = True
@@ -1406,10 +1670,11 @@ class MainWindow(QMainWindow):
     def _update_flow_row(self, idx: int, key: str, val: str) -> None:
         if self._building_inspector:
             return
+        self._push_undo(f"flow_row:{idx}:{key}")
         st = self._active_state()
         if 0 <= idx < len(st["row_configs"]):
             st["row_configs"][idx][key] = val
-            self.canvas.update()
+            self.canvas.refresh_layout()
             self._schedule_save()
 
     def _on_zoom_changed(self, text: str) -> None:
@@ -1428,21 +1693,29 @@ class MainWindow(QMainWindow):
         )
         if not files:
             return
-        st = self._active_state()
-        layout = compute_layout(self._active_mode(), st)
-        images = st.setdefault("images", {})
-        placed = 0
-        for i, p in enumerate(files):
-            if i >= len(layout["cells"]):
-                break
-            images[layout["cells"][i]["key"]] = p
-            placed += 1
-        self.canvas.update()
-        self._schedule_save()
-        self._show_status(self._t("status_batch_images", count=placed))
+        cells = self.canvas._layout_cache.get("cells", [])
+        if not cells:
+            return
+        self.canvas.place_images_from_cell(cells[0], files, status_key="status_batch_images")
 
-    def _clear_images(self) -> None:
-        self._active_state()["images"] = {}
+    def _clear_images(self, confirm: bool = False) -> None:
+        st = self._active_state()
+        existing = [v for v in st.get("images", {}).values() if v]
+        if not existing:
+            self._show_status(self._t("status_no_images_to_clear"))
+            return
+        if confirm:
+            ans = QMessageBox.question(
+                self,
+                self._t("dlg_clear_images_title"),
+                self._t("dlg_clear_images_msg", count=len(existing)),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+        self._push_undo()
+        st["images"] = {}
         self.canvas.update()
         self._schedule_save()
         self._show_status(self._t("status_cleared_images"))
@@ -1451,6 +1724,8 @@ class MainWindow(QMainWindow):
     # Exporters (Editable PPTX, Office Clipboard, High-DPI PNG, SVG)
     # ------------------------------------------------------------------
     def _export_pptx(self) -> None:
+        if not self._confirm_export_if_broken_images():
+            return
         proj_name = _safe_filename(self.store.active_project()["name"])
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -1475,6 +1750,8 @@ class MainWindow(QMainWindow):
 
     def _copy_office_clipboard(self) -> None:
         """Copy both editable HTML table (for Word) and high-res PNG (for PPT/Keynote)."""
+        if not self._confirm_export_if_broken_images():
+            return
         mode = self._active_mode()
         st = self._active_state()
         rows, cols = int(st["rows"]), int(st["cols"])
@@ -1502,7 +1779,7 @@ class MainWindow(QMainWindow):
                 p = images.get(f"{r},{c}", "")
                 cell_html = '<div style="width:140px;height:140px;background:#F1F5F9;border:1px solid #CBD5E1;"></div>'
                 if p and os.path.isfile(p):
-                    raw_img = QImage(p)
+                    raw_img = load_qimage(p)
                     if not raw_img.isNull():
                         qi = raw_img.scaled(
                             360, 360, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
@@ -1523,7 +1800,7 @@ class MainWindow(QMainWindow):
             + "</table></body></html>"
         )
 
-        img = render_to_qimage(mode, st, self.cache, scale=3.0)
+        img = render_to_qimage(mode, st, self.cache, scale=3.0, dpi=300)
         mime = QMimeData()
         mime.setHtml(html)
         mime.setImageData(img)
@@ -1531,13 +1808,15 @@ class MainWindow(QMainWindow):
         self._show_status(self._t("status_copied_clipboard"))
 
     def _export_png(self) -> None:
+        if not self._confirm_export_if_broken_images():
+            return
         proj_name = _safe_filename(self.store.active_project()["name"])
         path, _ = QFileDialog.getSaveFileName(
             self, self._t("dlg_export_png_title"), f"{proj_name}.png", self._t("filter_png")
         )
         if not path:
             return
-        img = render_to_qimage(self._active_mode(), self._active_state(), self.cache, scale=4.0)
+        img = render_to_qimage(self._active_mode(), self._active_state(), self.cache, scale=4.0, dpi=300)
         if not img.save(path, "PNG"):
             QMessageBox.critical(
                 self, self._t("dlg_export_fail_title"), self._t("dlg_export_png_fail_msg", path=path)
@@ -1546,6 +1825,8 @@ class MainWindow(QMainWindow):
         self._show_status(self._t("status_exported_png", name=os.path.basename(path)))
 
     def _export_svg(self) -> None:
+        if not self._confirm_export_if_broken_images():
+            return
         proj_name = _safe_filename(self.store.active_project()["name"])
         path, _ = QFileDialog.getSaveFileName(
             self, self._t("dlg_export_svg_title"), f"{proj_name}.svg", self._t("filter_svg")
