@@ -24,7 +24,9 @@ Desktop.ini
 *.swo
 
 # Local user memory & exported test outputs
+.biopanel_studio_memory.json
 .biofigure_studio_memory.json
+*.bpproj
 *.bfproj
 *.pptx
 *.svg

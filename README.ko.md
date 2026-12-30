@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.png" alt="BioFigure Studio 아이콘" width="108" />
+  <img src="icon.png" alt="BioPanel Studio 아이콘" width="108" />
 </p>
 
-<h1 align="center">BioFigure Studio</h1>
+<h1 align="center">BioPanel Studio</h1>
 
 <p align="center">
   <strong>형광 현미경 그리드와 유세포 분석 피규어를 깔끔하게 정렬——이미지를 하나하나 수동으로 맞출 필요가 없습니다.</strong>
@@ -31,7 +31,7 @@
 
 ---
 
-**BioFigure Studio**는 생명과학·의생명 연구자를 위한 가벼운 네이티브 데스크톱 레이아웃 도구입니다. 이미지를 드래그해 간격과 라벨만 맞추면 **개별 편집 가능한 PowerPoint (`.pptx`)**, Word 표, 300+ DPI PNG, 벡터 SVG로 100% 오프라인에서 바로 내보낼 수 있습니다.
+**BioPanel Studio**는 생명과학·의생명 연구자를 위한 가벼운 네이티브 데스크톱 레이아웃 도구입니다. 이미지를 드래그해 간격과 라벨만 맞추면 **개별 편집 가능한 PowerPoint (`.pptx`)**, Word 표, 300+ DPI PNG, 벡터 SVG로 100% 오프라인에서 바로 내보낼 수 있습니다.
 
 ## 스크린샷
 
@@ -48,7 +48,7 @@
 - **형광 현미경 그리드**: 논문용 프리셋(`3×4`, `3×6`, `3×5` 박스 라벨, `2×4`), 사용자 지정 행/열, 컬러 회전 채널 라벨, 자동 비율 채우기 크롭, 패널 문자(`A`/`B`/`C`), 스케일 바 지원.
 - **유세포 분석(Flow Cytometry) 패널**: 굵은 검정 및 저널 스타일 얇은 L 화살표, 행별 X/Y 축 라벨, Gating 제목 및 밑줄, 오른쪽 `% of Parent` 세로 라벨, 축 잘림 방지 맞춤(contain), 우클릭 UL/UR/LL/LR 사분면 백분율 오버레이 지원.
 - **완벽한 편집 가능 Office 내보내기**: 외부 라이브러리 없는 순수 Python OOXML 생성기(`python-pptx` 불필요)로 모든 이미지·텍스트·회전 라벨·스케일 바·Gating 선·L 화살표가 개별 편집 가능한 PowerPoint 객체로 저장됩니다. Word 표 복사 및 300+ DPI PNG / 벡터 SVG 내보내기도 지원합니다.
-- **즉시 실행 & 오프라인 프라이버시**: 순수 PyQt6 네이티브 앱으로 **100% 로컬 오프라인 실행**(실험 이미지가 외부로 업로드되지 않음). 프로젝트는 `~/.biofigure_studio_memory.json`에 자동 저장(`.bfproj` 백업/공유 지원)되며 좌상단 `🌐` 버튼으로 5개 언어를 즉시 전환할 수 있습니다.
+- **즉시 실행 & 오프라인 프라이버시**: 순수 PyQt6 네이티브 앱으로 **100% 로컬 오프라인 실행**(실험 이미지가 외부로 업로드되지 않음). 프로젝트는 `~/.biopanel_studio_memory.json`에 자동 저장(`.bpproj` 백업/공유 지원)되며 좌상단 `🌐` 버튼으로 5개 언어를 즉시 전환할 수 있습니다.
 
 ---
 
@@ -67,22 +67,22 @@
 
 ## 다운로드
 
-[**GitHub Releases**](https://github.com/AlanChang-2002/BioFigure_Studio/releases)에서 빌드된 실행 파일을 바로 다운로드하세요(**Python 설치 불필요**):
+[**GitHub Releases**](https://github.com/AlanChang-2002/BioPanel_Studio/releases)에서 빌드된 실행 파일을 바로 다운로드하세요(**Python 설치 불필요**):
 
 | 플랫폼 | 파일명 | 실행 방법 |
 | :--- | :--- | :--- |
-| **Windows** *(단일 파일)* | `BioFigure-Studio-Windows-x64.exe` | 다운로드 후 더블클릭으로 실행 |
-| **Windows** *(빠른 실행 휴대용)* | `BioFigure-Studio-Windows-x64-portable.zip` | 압축 해제 후 `BioFigure Studio.exe` 실행 (즉시 실행) |
-| **macOS** *(Apple Silicon)* | `BioFigure-Studio-macOS-arm64.zip` | 압축 해제 후 `BioFigure Studio.app` 실행 |
-| **Linux** *(휴대용 AppImage)* | `BioFigure-Studio-Linux-x86_64.AppImage` | 실행 권한 부여(`chmod +x`) 후 실행 |
-| **Linux** *(Ubuntu / Debian)* | `BioFigure-Studio-Linux-amd64.deb` | `sudo apt install ./BioFigure-Studio-Linux-amd64.deb` |
+| **Windows** *(단일 파일)* | `BioPanel-Studio-Windows-x64.exe` | 다운로드 후 더블클릭으로 실행 |
+| **Windows** *(빠른 실행 휴대용)* | `BioPanel-Studio-Windows-x64-portable.zip` | 압축 해제 후 `BioPanel Studio.exe` 실행 (즉시 실행) |
+| **macOS** *(Apple Silicon)* | `BioPanel-Studio-macOS-arm64.zip` | 압축 해제 후 `BioPanel Studio.app` 실행 |
+| **Linux** *(휴대용 AppImage)* | `BioPanel-Studio-Linux-x86_64.AppImage` | 실행 권한 부여(`chmod +x`) 후 실행 |
+| **Linux** *(Ubuntu / Debian)* | `BioPanel-Studio-Linux-amd64.deb` | `sudo apt install ./BioPanel-Studio-Linux-amd64.deb` |
 
 <details>
 <summary><strong>최초 실행 시 '개발자를 확인할 수 없음' 또는 'Windows의 PC 보호' 경고가 뜨나요? (해결 방법)</strong></summary>
 
-BioFigure Studio는 오픈소스이며 **100% 로컬 오프라인으로 동작**합니다(이미지나 데이터가 외부로 전송되지 않습니다). 유료 Apple / Microsoft 상용 코드 서명이 없기 때문에 최초 실행 시 한 번 보안 안내가 표시될 수 있습니다:
+BioPanel Studio는 오픈소스이며 **100% 로컬 오프라인으로 동작**합니다(이미지나 데이터가 외부로 전송되지 않습니다). 유료 Apple / Microsoft 상용 코드 서명이 없기 때문에 최초 실행 시 한 번 보안 안내가 표시될 수 있습니다:
 
-- **macOS**: **완료(Done)** 클릭 → **시스템 설정 → 개인정보 보호 및 보안** 하단의 **확인 없이 열기(Open Anyway)** 클릭(또는 터미널에서 `xattr -rd com.apple.quarantine "/Applications/BioFigure Studio.app"` 실행).
+- **macOS**: **완료(Done)** 클릭 → **시스템 설정 → 개인정보 보호 및 보안** 하단의 **확인 없이 열기(Open Anyway)** 클릭(또는 터미널에서 `xattr -rd com.apple.quarantine "/Applications/BioPanel Studio.app"` 실행).
 - **Windows**: **추가 정보(More info)** → **실행(Run anyway)** 클릭.
 
 </details>
@@ -102,8 +102,8 @@ BioFigure Studio는 오픈소스이며 **100% 로컬 오프라인으로 동작**
 ### macOS / Linux / Windows (터미널)
 
 ```bash
-git clone https://github.com/AlanChang-2002/BioFigure_Studio.git
-cd BioFigure_Studio
+git clone https://github.com/AlanChang-2002/BioPanel_Studio.git
+cd BioPanel_Studio
 
 pip install -r requirements.txt
 python main.py
@@ -113,7 +113,7 @@ python main.py
 
 ```bash
 pip install -e .
-biofigure-studio
+biopanel-studio
 ```
 
 ---
@@ -124,10 +124,10 @@ biofigure-studio
 <summary><strong>프로젝트 디렉터리 구조 보기</strong></summary>
 
 ```text
-BioFigure_Studio/
+BioPanel_Studio/
 ├── main.py                        # 네이티브 PyQt6 진입점
 ├── make_icons.py                  # HiDPI 앱 아이콘 생성기 (PNG/ICO/ICNS)
-├── biofigure_studio/
+├── biopanel_studio/
 │   ├── __init__.py                # 패키지 버전 메타데이터
 │   ├── i18n.py                    # 다국어 엔진 (EN / 繁中 / 简中 / 日本語 / 한국어)
 │   ├── models.py                  # 프리셋, 상태 정규화 및 영구 JSON 저장소
@@ -147,7 +147,7 @@ BioFigure_Studio/
 
 </details>
 
-- **기여 및 번역 추가**: 버그 리포트, PR, 새 언어 번역을 환영합니다. 언어 추가는 [`biofigure_studio/i18n.py`](biofigure_studio/i18n.py) 파일 하나로 가능합니다(자세한 내용은 [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+- **기여 및 번역 추가**: 버그 리포트, PR, 새 언어 번역을 환영합니다. 언어 추가는 [`biopanel_studio/i18n.py`](biopanel_studio/i18n.py) 파일 하나로 가능합니다(자세한 내용은 [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 - **유지관리**: [AlanChang-2002](https://github.com/AlanChang-2002)
 - **라이선스**: PyQt6와 완전히 호환되는 [GNU General Public License v3.0 (GPL-3.0)](LICENSE).
 

@@ -3,8 +3,8 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "biofigure-studio"
-version = "2.1.2"
+name = "biopanel-studio"
+version = "2.1.3"
 description = "Fast native PyQt6 layout studio for publication-ready fluorescence microscopy and flow cytometry figures with editable PPTX export."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -39,12 +39,12 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/AlanChang-2002/BioFigure_Studio"
-Repository = "https://github.com/AlanChang-2002/BioFigure_Studio"
+Homepage = "https://github.com/AlanChang-2002/BioPanel_Studio"
+Repository = "https://github.com/AlanChang-2002/BioPanel_Studio"
 
 [project.gui-scripts]
-biofigure-studio = "main:main"
+biopanel-studio = "main:main"
 
 [tool.setuptools]
 py-modules = ["main"]
-packages = ["biofigure_studio"]
+packages = ["biopanel_studio"]

@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================================
-REM BioFigure Studio v2.1.2 - Windows One-Click Launcher
+REM BioPanel Studio v2.1.3 - Windows One-Click Launcher
 REM Extract the downloaded ZIP archive first, then double-click this file.
 REM Installs PyQt6 automatically on first run and starts the GUI without a console.
 REM ============================================================================
@@ -13,7 +13,7 @@ cd /d "%~dp0"
 
 REM Ensure the ZIP archive was extracted (not launched inside a ZIP preview)
 if not exist "main.py" goto :NOT_EXTRACTED
-if not exist "biofigure_studio\__init__.py" goto :NOT_EXTRACTED
+if not exist "biopanel_studio\__init__.py" goto :NOT_EXTRACTED
 
 REM Detect Python 3 console (PYCMD) and windowless GUI (PYWCMD) launchers
 set "PYCMD="
@@ -60,7 +60,7 @@ if exist "requirements.txt" (
 if errorlevel 1 goto :PIP_FAIL
 
 :LAUNCH_APP
-REM Launch BioFigure Studio detached via pythonw/pyw (no persistent console window)
+REM Launch BioPanel Studio detached via pythonw/pyw (no persistent console window)
 start "" %PYWCMD% "main.py"
 exit /b 0
 
@@ -68,7 +68,7 @@ REM ----------------------------------------------------------------------------
 REM Error Handlers
 REM ----------------------------------------------------------------------------
 :NOT_EXTRACTED
-echo [ERROR] Could not find main.py or biofigure_studio\.
+echo [ERROR] Could not find main.py or biopanel_studio\.
 echo Please extract the downloaded ZIP file completely before running run_win.bat.
 pause
 exit /b 1
@@ -81,7 +81,7 @@ pause
 exit /b 1
 
 :OLD_PYTHON
-echo [ERROR] Python 3.10 or newer is required to run BioFigure Studio.
+echo [ERROR] Python 3.10 or newer is required to run BioPanel Studio.
 %PYCMD% --version
 echo Please upgrade Python from https://www.python.org/downloads/
 echo Or download the standalone Windows .exe from GitHub Releases (no Python required).

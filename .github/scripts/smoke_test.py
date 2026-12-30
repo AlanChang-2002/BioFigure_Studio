@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-platform CI smoke & regression test for BioFigure Studio (Windows, macOS & Linux)."""
+"""Cross-platform CI smoke & regression test for BioPanel Studio (Windows, macOS & Linux)."""
 from __future__ import annotations
 
 import argparse
@@ -26,13 +26,13 @@ from PyQt6.QtGui import QColor, QDropEvent, QImage, QKeyEvent, QKeySequence, QMo
 from PyQt6.QtSvg import QSvgGenerator
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
-from biofigure_studio import __version__
-from biofigure_studio.canvas_widget import QuadEditDialog, natural_sort_paths, parse_quad_percentage
-from biofigure_studio.i18n import LANGUAGES, TRANSLATIONS
-from biofigure_studio.main_window import AboutDialog, GITHUB_REPO_URL, MainWindow
-from biofigure_studio.models import ProjectStore, has_custom_preset_content
-from biofigure_studio.pptx_exporter import export_editable_pptx
-from biofigure_studio.renderer import (
+from biopanel_studio import __version__
+from biopanel_studio.canvas_widget import QuadEditDialog, natural_sort_paths, parse_quad_percentage
+from biopanel_studio.i18n import LANGUAGES, TRANSLATIONS
+from biopanel_studio.main_window import AboutDialog, GITHUB_REPO_URL, MainWindow
+from biopanel_studio.models import ProjectStore, has_custom_preset_content
+from biopanel_studio.pptx_exporter import export_editable_pptx
+from biopanel_studio.renderer import (
     ImageCache,
     compute_layout,
     inspect_invalid_images,
@@ -71,7 +71,7 @@ def verify_i18n_parity() -> None:
 
 def verify_app_functionality() -> None:
     assert __version__.startswith("v"), f"Unexpected __version__: {__version__}"
-    assert GITHUB_REPO_URL.endswith("/BioFigure_Studio"), f"Unexpected repo URL: {GITHUB_REPO_URL}"
+    assert GITHUB_REPO_URL.endswith("/BioPanel_Studio"), f"Unexpected repo URL: {GITHUB_REPO_URL}"
 
     icon_path = ROOT / "icon.png"
     assert icon_path.exists(), f"Missing icon.png at {icon_path}"
@@ -271,15 +271,15 @@ def verify_app_functionality() -> None:
         assert mime.hasHtml() and "<table" in mime.html().lower(), "Missing HTML table on clipboard"
         assert mime.hasImage() and not mime.imageData().isNull(), "Missing PNG image on clipboard"
 
-        # 7. Project CRUD + portable .bfproj bundle + malformed .bfproj rejection
+        # 7. Project CRUD + portable .bpproj bundle + malformed .bpproj rejection
         orig_count = len(win.store.projects)
         win.store.add_project("CI Test Flow", "flow")
         assert len(win.store.projects) == orig_count + 1
         win.store.active_project()["flow"]["images"]["0,0"] = sample_imgs[0]
         win.store.save()
 
-        # Portable .bfproj bundle survives source image deletion
-        bfproj = tmp / "backup.bfproj"
+        # Portable .bpproj bundle survives source image deletion
+        bfproj = tmp / "backup.bpproj"
         exp_info = win.store.export_project(str(bfproj))
         assert bfproj.exists() and zipfile.is_zipfile(bfproj) and exp_info["embedded_count"] == 1
         os.unlink(sample_imgs[0])  # Delete original source file!
@@ -289,8 +289,8 @@ def verify_app_functionality() -> None:
         extracted_path = imported["flow"]["images"]["0,0"]
         assert os.path.isfile(extracted_path) and not QImage(extracted_path).isNull()
 
-        # Malformed .bfproj (missing 'name') MUST fail without bricking memory
-        bad_bfproj = tmp / "missing_name.bfproj"
+        # Malformed .bpproj (missing 'name') MUST fail without bricking memory
+        bad_bfproj = tmp / "missing_name.bpproj"
         bad_bfproj.write_text(json.dumps({"mode": "fluorescence", "fluorescence": {}}), encoding="utf-8")
         count_before = len(win.store.projects)
         failed = False
@@ -298,14 +298,14 @@ def verify_app_functionality() -> None:
             win.store.import_project(str(bad_bfproj))
         except ValueError:
             failed = True
-        assert failed, "Importing .bfproj missing 'name' must raise ValueError"
+        assert failed, "Importing .bpproj missing 'name' must raise ValueError"
         assert len(win.store.projects) == count_before
         # Re-open from disk to prove startup is NOT bricked
         reopened = ProjectStore(path=mem_path)
         assert all("name" in p and p["name"] for p in reopened.projects)
 
-        # Legacy JSON .bfproj with missing images reports last_import_missing
-        legacy_bfproj = tmp / "legacy.bfproj"
+        # Legacy JSON .bpproj with missing images reports last_import_missing
+        legacy_bfproj = tmp / "legacy.bpproj"
         legacy_bfproj.write_text(
             json.dumps({
                 "name": "Legacy Shared",
@@ -328,7 +328,7 @@ def verify_app_functionality() -> None:
             "img1.png", "img2.png", "img10.png", "img11.png"
         ]
 
-        # 9. Export .bfproj & SVG error handling on unwritable paths (must show error dialog, never abort)
+        # 9. Export .bpproj & SVG error handling on unwritable paths (must show error dialog, never abort)
         win.store.add_project("Export Test Clean", "fluorescence")
         win._load_active_project_into_ui()
         win._active_state()["images"]["0,0"] = sample_imgs[1]
@@ -337,10 +337,10 @@ def verify_app_functionality() -> None:
         critical_calls = []
         try:
             QMessageBox.critical = lambda *args, **kwargs: critical_calls.append(args)
-            bad_bf_target = str(tmp / "nonexistent_dir_xyz" / "out.bfproj")
+            bad_bf_target = str(tmp / "nonexistent_dir_xyz" / "out.bpproj")
             QFileDialog.getSaveFileName = lambda *args, **kwargs: (bad_bf_target, "")
             win._export_project_file()
-            assert len(critical_calls) == 1, "Failed .bfproj export must report critical error dialog"
+            assert len(critical_calls) == 1, "Failed .bpproj export must report critical error dialog"
 
             bad_svg_target = str(tmp / "nonexistent_dir_xyz" / "out.svg")
             QFileDialog.getSaveFileName = lambda *args, **kwargs: (bad_svg_target, "")
@@ -358,8 +358,8 @@ def verify_app_functionality() -> None:
             QFileDialog.getSaveFileName = orig_get_save
             QMessageBox.critical = orig_critical
 
-        # 10. .bfproj ZIP entry count limit (zip-bomb guard)
-        bomb_bfproj = tmp / "too_many_entries.bfproj"
+        # 10. .bpproj ZIP entry count limit (zip-bomb guard)
+        bomb_bfproj = tmp / "too_many_entries.bpproj"
         with zipfile.ZipFile(bomb_bfproj, "w") as zf:
             zf.writestr("project.json", json.dumps({"name": "Bomb", "mode": "fluorescence", "fluorescence": {}}))
             for idx in range(260):
@@ -453,7 +453,7 @@ def verify_built_binary(binary_path: Path, wait_seconds: float = 6.0) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="BioFigure Studio CI smoke test")
+    parser = argparse.ArgumentParser(description="BioPanel Studio CI smoke test")
     parser.add_argument("--binary", type=Path, help="Optional path to built executable to launch-test")
     parser.add_argument("--wait", type=float, default=6.0, help="Seconds to keep binary alive")
     args = parser.parse_args()

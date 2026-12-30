@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render unified BioFigure Studio icon (PNG, ICO, ICNS) using PyQt6 QPainter."""
+"""Render unified BioPanel Studio icon (PNG, ICO, ICNS) using PyQt6 QPainter."""
 from __future__ import annotations
 
 import os

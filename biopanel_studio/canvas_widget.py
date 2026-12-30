@@ -37,7 +37,7 @@ from .i18n import DEFAULT_LANGUAGE, tr
 from .renderer import ImageCache, compute_layout, render_figure
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
-MIME_CELL_SWAP = "application/x-biofigure-cell"
+MIME_CELL_SWAP = "application/x-biopanel-cell"
 
 _QUAD_NUM_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*%?\s*$")
 _NATURAL_SPLIT_RE = re.compile(r"(\d+)")

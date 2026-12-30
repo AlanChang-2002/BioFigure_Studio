@@ -1,4 +1,4 @@
-"""BioFigure Studio — Clean minimalist 4-step PyQt6 figure studio with persistent project memory."""
+"""BioPanel Studio — Clean minimalist 4-step PyQt6 figure studio with persistent project memory."""
 from __future__ import annotations
 
 import base64
@@ -60,7 +60,7 @@ from .renderer import (
 )
 
 GITHUB_PROFILE_URL = "https://github.com/AlanChang-2002"
-GITHUB_REPO_URL = "https://github.com/AlanChang-2002/BioFigure_Studio"
+GITHUB_REPO_URL = "https://github.com/AlanChang-2002/BioPanel_Studio"
 LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
 APP_STYLESHEET = """
@@ -307,7 +307,7 @@ QScrollArea {
 """
 
 
-def _safe_filename(name: str, fallback: str = "BioFigure") -> str:
+def _safe_filename(name: str, fallback: str = "BioPanel") -> str:
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", (name or "").strip())
     cleaned = cleaned.strip(" .")
     return cleaned or fallback
@@ -431,7 +431,7 @@ class AboutDialog(QDialog):
             ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
             root.addWidget(ic)
 
-        lbl_name = QLabel("BioFigure Studio")
+        lbl_name = QLabel("BioPanel Studio")
         lbl_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl_name.setStyleSheet("font-size: 19px; font-weight: 700; color: #0F172A;")
         root.addWidget(lbl_name)
@@ -617,7 +617,7 @@ class MainWindow(QMainWindow):
 
         brand_box = QVBoxLayout()
         brand_box.setSpacing(0)
-        brand_title = QLabel("BioFigure Studio")
+        brand_title = QLabel("BioPanel Studio")
         brand_title.setObjectName("BrandTitle")
         self.lbl_brand_sub = QLabel()
         self.lbl_brand_sub.setObjectName("BrandSub")
@@ -850,8 +850,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self.statusBar().showMessage(self._t("status_ready"))
 
-        # Native menu bar "About BioFigure Studio" entry (appears in macOS App menu)
-        app_menu = self.menuBar().addMenu("BioFigure Studio")
+        # Native menu bar "About BioPanel Studio" entry (appears in macOS App menu)
+        app_menu = self.menuBar().addMenu("BioPanel Studio")
         self.act_about = QAction(self._t("about_title"), self)
         self.act_about.setMenuRole(QAction.MenuRole.AboutRole)
         self.act_about.triggered.connect(self._show_about_dialog)
@@ -1514,7 +1514,7 @@ class MainWindow(QMainWindow):
             return
         name = _safe_filename(self.store.active_project()["name"])
         path, _ = QFileDialog.getSaveFileName(
-            self, self._t("dlg_export_proj_title"), f"{name}.bfproj", self._t("filter_bfproj")
+            self, self._t("dlg_export_proj_title"), f"{name}.bpproj", self._t("filter_bpproj")
         )
         if not path:
             return
@@ -1535,7 +1535,7 @@ class MainWindow(QMainWindow):
 
     def _import_project_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, self._t("dlg_import_proj_title"), "", self._t("filter_bfproj_import")
+            self, self._t("dlg_import_proj_title"), "", self._t("filter_bpproj_import")
         )
         if path:
             try:

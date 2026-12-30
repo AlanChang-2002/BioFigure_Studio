@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BioFigure Studio — Fast native PyQt6 launcher."""
+"""BioPanel Studio — Fast native PyQt6 launcher."""
 from __future__ import annotations
 
 import sys
@@ -9,8 +9,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
-from biofigure_studio import __version__
-from biofigure_studio.main_window import APP_STYLESHEET, MainWindow
+from biopanel_studio import __version__
+from biopanel_studio.main_window import APP_STYLESHEET, MainWindow
 
 
 def main() -> int:
@@ -18,7 +18,7 @@ def main() -> int:
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
     app = QApplication(sys.argv)
-    app.setApplicationName("BioFigure Studio")
+    app.setApplicationName("BioPanel Studio")
     app.setApplicationVersion(__version__)
     app.setOrganizationName("AlanChang-2002")
     app.setStyleSheet(APP_STYLESHEET)

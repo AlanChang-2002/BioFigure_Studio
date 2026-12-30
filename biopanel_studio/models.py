@@ -1,4 +1,4 @@
-"""Data models, neutral Group A/B/C/D presets, portable .bfproj bundles, and resilient JSON memory."""
+"""Data models, neutral Group A/B/C/D presets, portable .bpproj bundles, and resilient JSON memory."""
 from __future__ import annotations
 
 import base64
@@ -17,13 +17,14 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from .i18n import DEFAULT_LANGUAGE, SUPPORTED_LANG_CODES, detect_system_language, tr
 
-MEMORY_PATH = Path.home() / ".biofigure_studio_memory.json"
+MEMORY_PATH = Path.home() / ".biopanel_studio_memory.json"
+LEGACY_MEMORY_PATH = Path.home() / ".biofigure_studio_memory.json"
 
 VALID_MODES = {"fluorescence", "flow"}
 
-MAX_BFPROJ_UNCOMPRESSED_BYTES = 512 * 1024 * 1024  # 512 MB total extracted assets cap
-MAX_BFPROJ_JSON_BYTES = 16 * 1024 * 1024           # 16 MB project.json cap
-MAX_BFPROJ_FILES = 256
+MAX_PROJ_UNCOMPRESSED_BYTES = 512 * 1024 * 1024  # 512 MB total extracted assets cap
+MAX_PROJ_JSON_BYTES = 16 * 1024 * 1024           # 16 MB project.json cap
+MAX_PROJ_FILES = 256
 
 DEFAULT_CHANNEL_COLORS = [
     "#15803D",  # Green
@@ -355,7 +356,7 @@ def validate_and_normalize_project(
 ) -> Dict[str, Any]:
     """Validate and normalize a project dictionary.
 
-    In strict mode (used for .bfproj import), raises ValueError if required fields
+    In strict mode (used for .bpproj/.bfproj import), raises ValueError if required fields
     such as 'name' or valid project structure are missing or malformed.
     """
     if not isinstance(raw, dict):
@@ -537,11 +538,17 @@ def _project_fingerprint(proj: Dict[str, Any]) -> str:
 
 
 class ProjectStore:
-    """Persistent project memory backed by JSON with safe concurrent merge and portable .bfproj bundles."""
+    """Persistent project memory backed by JSON with safe concurrent merge and portable .bpproj bundles."""
 
     def __init__(self, path: Optional[Path] = None):
+        using_default = path is None
         self.path = path if path is not None else MEMORY_PATH
-        self.assets_dir = self.path.parent / ".biofigure_studio_assets"
+        self.assets_dir = self.path.parent / ".biopanel_studio_assets"
+        if using_default and not self.path.exists() and LEGACY_MEMORY_PATH.exists():
+            try:
+                shutil.copy2(LEGACY_MEMORY_PATH, self.path)
+            except OSError:
+                pass
         self.recovery_backup_path: Optional[Path] = None
         self.last_import_missing: List[Dict[str, str]] = []
         self.last_save_merged_external: bool = False
@@ -853,7 +860,7 @@ class ProjectStore:
         return True
 
     def export_project(self, target_path: str) -> Dict[str, Any]:
-        """Export active project as a self-contained portable .bfproj ZIP bundle with embedded images."""
+        """Export active project as a self-contained portable .bpproj ZIP bundle with embedded images."""
         proj = copy.deepcopy(self.active_project())
         embedded_assets: Dict[str, Dict[str, str]] = {"fluorescence": {}, "flow": {}}
         path_to_arc: Dict[str, str] = {}
@@ -914,7 +921,7 @@ class ProjectStore:
         return {"embedded_count": len(files_to_pack), "missing": missing_paths}
 
     def import_project(self, src_path: str) -> Dict[str, Any]:
-        """Validate and import a .bfproj bundle (ZIP with embedded images) or legacy JSON project."""
+        """Validate and import a .bpproj/.bfproj bundle (ZIP with embedded images) or legacy JSON project."""
         self.last_import_missing = []
         src = Path(src_path)
         if not src.is_file():
@@ -930,19 +937,19 @@ class ProjectStore:
             if zipfile.is_zipfile(src):
                 with zipfile.ZipFile(src, "r") as zf:
                     infos = zf.infolist()
-                    if len(infos) > MAX_BFPROJ_FILES:
-                        raise ValueError(f"Archive contains too many entries ({len(infos)} > {MAX_BFPROJ_FILES})")
+                    if len(infos) > MAX_PROJ_FILES:
+                        raise ValueError(f"Archive contains too many entries ({len(infos)} > {MAX_PROJ_FILES})")
                     declared_total = sum(max(0, info.file_size) for info in infos)
-                    if declared_total > MAX_BFPROJ_UNCOMPRESSED_BYTES:
+                    if declared_total > MAX_PROJ_UNCOMPRESSED_BYTES:
                         raise ValueError("Archive uncompressed size exceeds safety limit (512 MB)")
                     if "project.json" not in zf.namelist():
                         raise ValueError("Archive is missing project.json")
                     pj_info = zf.getinfo("project.json")
-                    if pj_info.file_size > MAX_BFPROJ_JSON_BYTES:
+                    if pj_info.file_size > MAX_PROJ_JSON_BYTES:
                         raise ValueError("project.json exceeds maximum allowed size")
                     with zf.open(pj_info, "r") as pj_f:
-                        pj_bytes = pj_f.read(MAX_BFPROJ_JSON_BYTES + 1)
-                    if len(pj_bytes) > MAX_BFPROJ_JSON_BYTES:
+                        pj_bytes = pj_f.read(MAX_PROJ_JSON_BYTES + 1)
+                    if len(pj_bytes) > MAX_PROJ_JSON_BYTES:
                         raise ValueError("project.json exceeds maximum allowed size")
                     raw = json.loads(pj_bytes.decode("utf-8"))
                     proj = validate_and_normalize_project(raw, strict=True)
@@ -982,7 +989,7 @@ class ProjectStore:
                                             if not chunk:
                                                 break
                                             total_extracted += len(chunk)
-                                            if total_extracted > MAX_BFPROJ_UNCOMPRESSED_BYTES:
+                                            if total_extracted > MAX_PROJ_UNCOMPRESSED_BYTES:
                                                 raise ValueError("Archive uncompressed size exceeds safety limit (512 MB)")
                                             dst_f.write(chunk)
                                     extracted_map[norm_arc] = str(dest)

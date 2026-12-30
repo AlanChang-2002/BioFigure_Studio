@@ -1,12 +1,12 @@
-# Contributing to BioFigure Studio
+# Contributing to BioPanel Studio
 
-Thank you for your interest in contributing to **BioFigure Studio**! Whether you are fixing a bug, proposing a new figure preset, or adding a new language translation, your help is greatly appreciated.
+Thank you for your interest in contributing to **BioPanel Studio**! Whether you are fixing a bug, proposing a new figure preset, or adding a new language translation, your help is greatly appreciated.
 
 ## Development Setup
 
 ```bash
-git clone https://github.com/AlanChang-2002/BioFigure_Studio.git
-cd BioFigure_Studio
+git clone https://github.com/AlanChang-2002/BioPanel_Studio.git
+cd BioPanel_Studio
 python -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -15,9 +15,9 @@ python main.py
 
 ## Adding a New Language Translation
 
-BioFigure Studio uses a lightweight, zero-dependency translation table in `biofigure_studio/i18n.py`.
+BioPanel Studio uses a lightweight, zero-dependency translation table in `biopanel_studio/i18n.py`.
 
-1. Open `biofigure_studio/i18n.py`.
+1. Open `biopanel_studio/i18n.py`.
 2. Add your language code and native display name to `LANGUAGES`, for example:
    ```python
    ("de", "Deutsch"),
@@ -28,7 +28,7 @@ BioFigure Studio uses a lightweight, zero-dependency translation table in `biofi
    ```bash
    python -c '
    import string
-   from biofigure_studio.i18n import LANGUAGES, TRANSLATIONS
+   from biopanel_studio.i18n import LANGUAGES, TRANSLATIONS
    en = TRANSLATIONS["en"]
    fmt = string.Formatter()
    for code, _ in LANGUAGES:

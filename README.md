@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.png" alt="BioFigure Studio Icon" width="108" />
+  <img src="icon.png" alt="BioPanel Studio Icon" width="108" />
 </p>
 
-<h1 align="center">BioFigure Studio</h1>
+<h1 align="center">BioPanel Studio</h1>
 
 <p align="center">
   <strong>Arrange fluorescence microscopy grids &amp; flow cytometry panels cleanly—without manually aligning images one by one.</strong>
@@ -31,7 +31,7 @@
 
 ---
 
-**BioFigure Studio** is a lightweight, native desktop tool built for life-science researchers. Drop in your microscopy or flow cytometry images, adjust labels and spacing in seconds, and export **fully editable PowerPoint (`.pptx`) slides**, Word tables, 300+ DPI PNGs, or vector SVGs—completely offline.
+**BioPanel Studio** is a lightweight, native desktop tool built for life-science researchers. Drop in your microscopy or flow cytometry images, adjust labels and spacing in seconds, and export **fully editable PowerPoint (`.pptx`) slides**, Word tables, 300+ DPI PNGs, or vector SVGs—completely offline.
 
 ## Screenshots
 
@@ -48,7 +48,7 @@
 - **Fluorescence Microscopy Grids**: Publication presets (`3×4`, `3×6`, `3×5` boxed labels, `2×4`), custom rows/columns, color-coded rotated channel labels, automatic aspect-fill cropping, panel letters (`A`/`B`/`C`), and flexible scale bars.
 - **Flow Cytometry Panels**: Bold black or thin journal-style L-arrows, per-row X/Y axis labels, gating headers with underlines, right-side `% of Parent` labels, non-cropping aspect-contain scaling, and right-click UL/UR/LL/LR quadrant percentage overlays.
 - **True Editable Office Export**: Built-in pure-Python OOXML exporter (no `python-pptx` required)—every image, text box, rotated channel label, scale bar, gating line, and L-arrow becomes an independent editable PowerPoint object. Also copies editable tables directly to Word and exports 300+ DPI PNG / vector SVG.
-- **Native, Fast & Private**: Pure PyQt6 with instant launch and **100% local offline execution** (your experimental images never leave your computer). Automatically remembers your projects in `~/.biofigure_studio_memory.json` (with `.bfproj` backup/share) and supports live UI switching across 5 languages (`🌐` EN / 繁中 / 简中 / 日本語 / 한국어).
+- **Native, Fast & Private**: Pure PyQt6 with instant launch and **100% local offline execution** (your experimental images never leave your computer). Automatically remembers your projects in `~/.biopanel_studio_memory.json` (with `.bpproj` backup/share) and supports live UI switching across 5 languages (`🌐` EN / 繁中 / 简中 / 日本語 / 한국어).
 
 ---
 
@@ -67,22 +67,22 @@
 
 ## Downloads
 
-Download the prebuilt standalone app from [**GitHub Releases**](https://github.com/AlanChang-2002/BioFigure_Studio/releases) — **no Python installation required**:
+Download the prebuilt standalone app from [**GitHub Releases**](https://github.com/AlanChang-2002/BioPanel_Studio/releases) — **no Python installation required**:
 
 | Platform | File | How to Run |
 | :--- | :--- | :--- |
-| **Windows** *(Single-file)* | `BioFigure-Studio-Windows-x64.exe` | Double-click to launch directly |
-| **Windows** *(Fast-launch)* | `BioFigure-Studio-Windows-x64-portable.zip` | Unzip and run `BioFigure Studio.exe` (instant startup) |
-| **macOS** *(Apple Silicon)* | `BioFigure-Studio-macOS-arm64.zip` | Unzip and open `BioFigure Studio.app` |
-| **Linux** *(Portable)* | `BioFigure-Studio-Linux-x86_64.AppImage` | `chmod +x` and double-click / run |
-| **Linux** *(Ubuntu / Debian)* | `BioFigure-Studio-Linux-amd64.deb` | `sudo apt install ./BioFigure-Studio-Linux-amd64.deb` |
+| **Windows** *(Single-file)* | `BioPanel-Studio-Windows-x64.exe` | Double-click to launch directly |
+| **Windows** *(Fast-launch)* | `BioPanel-Studio-Windows-x64-portable.zip` | Unzip and run `BioPanel Studio.exe` (instant startup) |
+| **macOS** *(Apple Silicon)* | `BioPanel-Studio-macOS-arm64.zip` | Unzip and open `BioPanel Studio.app` |
+| **Linux** *(Portable)* | `BioPanel-Studio-Linux-x86_64.AppImage` | `chmod +x` and double-click / run |
+| **Linux** *(Ubuntu / Debian)* | `BioPanel-Studio-Linux-amd64.deb` | `sudo apt install ./BioPanel-Studio-Linux-amd64.deb` |
 
 <details>
 <summary><strong>First-launch security prompt on macOS or Windows? Click for quick steps</strong></summary>
 
-BioFigure Studio is open-source and runs **100% locally offline** (no images or data are ever uploaded). Because builds are not signed with paid Apple / Microsoft commercial certificates, your OS may show a one-time warning on first launch:
+BioPanel Studio is open-source and runs **100% locally offline** (no images or data are ever uploaded). Because builds are not signed with paid Apple / Microsoft commercial certificates, your OS may show a one-time warning on first launch:
 
-- **macOS**: Click **Done** → open **System Settings → Privacy & Security** → scroll to the bottom and click **Open Anyway** (or run `xattr -rd com.apple.quarantine "/Applications/BioFigure Studio.app"` in Terminal).
+- **macOS**: Click **Done** → open **System Settings → Privacy & Security** → scroll to the bottom and click **Open Anyway** (or run `xattr -rd com.apple.quarantine "/Applications/BioPanel Studio.app"` in Terminal).
 - **Windows**: Click **More info** → **Run anyway**.
 
 </details>
@@ -102,8 +102,8 @@ Requires **Python 3.10+** and `PyQt6` (the only runtime dependency).
 ### macOS / Linux / Windows (Terminal)
 
 ```bash
-git clone https://github.com/AlanChang-2002/BioFigure_Studio.git
-cd BioFigure_Studio
+git clone https://github.com/AlanChang-2002/BioPanel_Studio.git
+cd BioPanel_Studio
 
 pip install -r requirements.txt
 python main.py
@@ -113,7 +113,7 @@ Or install locally and launch from anywhere:
 
 ```bash
 pip install -e .
-biofigure-studio
+biopanel-studio
 ```
 
 ---
@@ -124,10 +124,10 @@ biofigure-studio
 <summary><strong>View project directory layout</strong></summary>
 
 ```text
-BioFigure_Studio/
+BioPanel_Studio/
 ├── main.py                        # Native PyQt6 entry point
 ├── make_icons.py                  # Procedural HiDPI icon generator (PNG/ICO/ICNS)
-├── biofigure_studio/
+├── biopanel_studio/
 │   ├── __init__.py                # Package version metadata
 │   ├── i18n.py                    # Multi-language engine (EN / zh_TW / zh_CN / JA / KO)
 │   ├── models.py                  # Presets, state normalization & persistent JSON store
@@ -147,7 +147,7 @@ BioFigure_Studio/
 
 </details>
 
-- **Contributing & Translations**: Bug reports, PRs, and new UI languages are welcome—adding a language only requires editing [`biofigure_studio/i18n.py`](biofigure_studio/i18n.py). See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Contributing & Translations**: Bug reports, PRs, and new UI languages are welcome—adding a language only requires editing [`biopanel_studio/i18n.py`](biopanel_studio/i18n.py). See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Maintainer**: [AlanChang-2002](https://github.com/AlanChang-2002)
 - **License**: [GNU General Public License v3.0 (GPL-3.0)](LICENSE), fully compatible with PyQt6.
 

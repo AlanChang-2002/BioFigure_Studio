@@ -481,9 +481,9 @@ def export_editable_pptx(mode: str, st: Dict[str, Any], out_path: str) -> None:
 </Relationships>"""
 
     theme_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="BioFigureClean">
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="BioPanelClean">
   <a:themeElements>
-    <a:clrScheme name="BioFigureClean">
+    <a:clrScheme name="BioPanelClean">
       <a:dk1><a:srgbClr val="0F172A"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
       <a:dk2><a:srgbClr val="334155"/></a:dk2><a:lt2><a:srgbClr val="F8FAFC"/></a:lt2>
       <a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="15803D"/></a:accent2>
@@ -495,7 +495,7 @@ def export_editable_pptx(mode: str, st: Dict[str, Any], out_path: str) -> None:
       <a:majorFont><a:latin typeface="Arial"/><a:ea typeface="Arial"/><a:cs typeface="Arial"/></a:majorFont>
       <a:minorFont><a:latin typeface="Arial"/><a:ea typeface="Arial"/><a:cs typeface="Arial"/></a:minorFont>
     </a:fontScheme>
-    <a:fmtScheme name="BioFigureClean">
+    <a:fmtScheme name="BioPanelClean">
       <a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
       <a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
       <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>

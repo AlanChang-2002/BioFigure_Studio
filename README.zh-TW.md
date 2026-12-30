@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.png" alt="BioFigure Studio 圖示" width="108" />
+  <img src="icon.png" alt="BioPanel Studio 圖示" width="108" />
 </p>
 
-<h1 align="center">BioFigure Studio</h1>
+<h1 align="center">BioPanel Studio</h1>
 
 <p align="center">
   <strong>讓生醫研究者輕鬆排好螢光顯微拼圖與流式細胞圖版——不必再一張一張手動對齊。</strong>
@@ -31,7 +31,7 @@
 
 ---
 
-**BioFigure Studio** 是一款專為生命科學與生醫實驗室打造的輕量原生桌面排版工具。把螢光顯微或流式細胞圖片拖進格線、幾秒調好間距與標註，即可一鍵匯出為**完全可編輯的 PowerPoint (`.pptx`) 獨立物件**、Word 可編輯表格、300+ DPI 高解析 PNG 或向量 SVG——全程本機離線完成。
+**BioPanel Studio** 是一款專為生命科學與生醫實驗室打造的輕量原生桌面排版工具。把螢光顯微或流式細胞圖片拖進格線、幾秒調好間距與標註，即可一鍵匯出為**完全可編輯的 PowerPoint (`.pptx`) 獨立物件**、Word 可編輯表格、300+ DPI 高解析 PNG 或向量 SVG——全程本機離線完成。
 
 ## 介面預覽
 
@@ -48,7 +48,7 @@
 - **螢光影像多通道拼圖**：內建 `3×4`、`3×6`、`3×5 灰底標籤盒`、`2×4` 等論文版型；支援自訂列欄數、彩色旋轉通道標籤、自動等比例裁切填滿、圖號（`A`/`B`/`C`）與比例尺設定。
 - **流式細胞儀圖表排版**：支援粗黑 L 型箭頭與期刊細箭頭、各排獨立 X/Y 軸標籤、Gating 標題與底線、右側 `% of Parent` 標籤、完整不裁切等比例縮放，以及右鍵編輯 UL/UR/LL/LR 象限百分比。
 - **原生可編輯 Office 匯出**：內建純 Python 零相依 OOXML 匯出引擎（無須安裝 `python-pptx`），匯出 `.pptx` 後每張圖片、文字框、旋轉標籤、比例尺、Gating 線與 L 型箭頭皆為獨立可編輯物件；另支援複製為 Word 表格及匯出 300+ DPI PNG / 向量 SVG。
-- **原生秒開與離線隱私**：純 PyQt6 桌面程式、**100% 本機離線運行**（實驗圖片絕不上傳雲端）。自動保存專案設定於 `~/.biofigure_studio_memory.json`（支援 `.bfproj` 備份分享），並提供左上角 `🌐` 即時切換 5 國語言（繁中 / EN / 简中 / 日本語 / 한국어）。
+- **原生秒開與離線隱私**：純 PyQt6 桌面程式、**100% 本機離線運行**（實驗圖片絕不上傳雲端）。自動保存專案設定於 `~/.biopanel_studio_memory.json`（支援 `.bpproj` 備份分享），並提供左上角 `🌐` 即時切換 5 國語言（繁中 / EN / 简中 / 日本語 / 한국어）。
 
 ---
 
@@ -67,22 +67,22 @@
 
 ## 下載執行檔
 
-直接前往 [**GitHub Releases**](https://github.com/AlanChang-2002/BioFigure_Studio/releases) 下載對應系統的免安裝版本——**無須安裝 Python**：
+直接前往 [**GitHub Releases**](https://github.com/AlanChang-2002/BioPanel_Studio/releases) 下載對應系統的免安裝版本——**無須安裝 Python**：
 
 | 平台 | 檔案名稱 | 使用方式 |
 | :--- | :--- | :--- |
-| **Windows** *(單檔版)* | `BioFigure-Studio-Windows-x64.exe` | 下載後雙擊即可開啟 |
-| **Windows** *(秒開免安裝版)* | `BioFigure-Studio-Windows-x64-portable.zip` | 解壓後執行 `BioFigure Studio.exe`（免等待解壓、秒開） |
-| **macOS** *(Apple Silicon)* | `BioFigure-Studio-macOS-arm64.zip` | 解壓縮後開啟 `BioFigure Studio.app` |
-| **Linux** *(免安裝 AppImage)* | `BioFigure-Studio-Linux-x86_64.AppImage` | 加上執行權限（`chmod +x`）後直接執行 |
-| **Linux** *(Ubuntu / Debian)* | `BioFigure-Studio-Linux-amd64.deb` | `sudo apt install ./BioFigure-Studio-Linux-amd64.deb` |
+| **Windows** *(單檔版)* | `BioPanel-Studio-Windows-x64.exe` | 下載後雙擊即可開啟 |
+| **Windows** *(秒開免安裝版)* | `BioPanel-Studio-Windows-x64-portable.zip` | 解壓後執行 `BioPanel Studio.exe`（免等待解壓、秒開） |
+| **macOS** *(Apple Silicon)* | `BioPanel-Studio-macOS-arm64.zip` | 解壓縮後開啟 `BioPanel Studio.app` |
+| **Linux** *(免安裝 AppImage)* | `BioPanel-Studio-Linux-x86_64.AppImage` | 加上執行權限（`chmod +x`）後直接執行 |
+| **Linux** *(Ubuntu / Debian)* | `BioPanel-Studio-Linux-amd64.deb` | `sudo apt install ./BioPanel-Studio-Linux-amd64.deb` |
 
 <details>
 <summary><strong>首次開啟出現「無法驗證開發者」或「Windows 已保護您的電腦」？點此查看解法</strong></summary>
 
 本軟體完全開源且**純本機離線執行**（不會上傳任何圖片或資料）。因未付費購買 Apple / Microsoft 商業簽章，系統首次開啟可能會顯示一次性的安全提示：
 
-- **macOS**：點擊 **完成（Done）** → 開啟 **系統設定 → 隱私權與安全性** → 拉到最下方點 **仍要打開（Open Anyway）**（或在終端機執行 `xattr -rd com.apple.quarantine "/Applications/BioFigure Studio.app"`）。
+- **macOS**：點擊 **完成（Done）** → 開啟 **系統設定 → 隱私權與安全性** → 拉到最下方點 **仍要打開（Open Anyway）**（或在終端機執行 `xattr -rd com.apple.quarantine "/Applications/BioPanel Studio.app"`）。
 - **Windows**：點擊 **其他資訊（More info）** → **仍要執行（Run anyway）**。
 
 </details>
@@ -102,8 +102,8 @@
 ### macOS / Linux / Windows（終端機）
 
 ```bash
-git clone https://github.com/AlanChang-2002/BioFigure_Studio.git
-cd BioFigure_Studio
+git clone https://github.com/AlanChang-2002/BioPanel_Studio.git
+cd BioPanel_Studio
 
 pip install -r requirements.txt
 python main.py
@@ -113,7 +113,7 @@ python main.py
 
 ```bash
 pip install -e .
-biofigure-studio
+biopanel-studio
 ```
 
 ---
@@ -124,10 +124,10 @@ biofigure-studio
 <summary><strong>展開查看專案目錄結構</strong></summary>
 
 ```text
-BioFigure_Studio/
+BioPanel_Studio/
 ├── main.py                        # PyQt6 主程式進入點
 ├── make_icons.py                  # 高解析度應用程式圖示產生器 (PNG/ICO/ICNS)
-├── biofigure_studio/
+├── biopanel_studio/
 │   ├── __init__.py                # 版本資訊
 │   ├── i18n.py                    # 多國語言引擎 (EN / 繁中 / 简中 / 日本語 / 한국어)
 │   ├── models.py                  # 版型預設值、狀態正規化與本機 JSON 記憶庫
@@ -147,7 +147,7 @@ BioFigure_Studio/
 
 </details>
 
-- **參與貢獻與新增翻譯**：歡迎提交 Issue、PR 或新增語言——擴充介面語言只需編輯 [`biofigure_studio/i18n.py`](biofigure_studio/i18n.py)，詳見 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+- **參與貢獻與新增翻譯**：歡迎提交 Issue、PR 或新增語言——擴充介面語言只需編輯 [`biopanel_studio/i18n.py`](biopanel_studio/i18n.py)，詳見 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 - **維護者**：[AlanChang-2002](https://github.com/AlanChang-2002)
 - **授權條款**：[GNU General Public License v3.0 (GPL-3.0)](LICENSE)（與 PyQt6 完全相容）。
 

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icon.png" alt="BioFigure Studio アイコン" width="108" />
+  <img src="icon.png" alt="BioPanel Studio アイコン" width="108" />
 </p>
 
-<h1 align="center">BioFigure Studio</h1>
+<h1 align="center">BioPanel Studio</h1>
 
 <p align="center">
   <strong>蛍光顕微鏡グリッド・フローサイトメトリー図版をきれいに自動整列——画像を 1 枚ずつ手動で合わせる手間をなくします。</strong>
@@ -31,7 +31,7 @@
 
 ---
 
-**BioFigure Studio** は、生命科学・医学研究者のための軽量ネイティブデスクトップ図版レイアウトツールです。画像をドラッグ配置して余白やラベルを整えるだけで、**個別編集可能な PowerPoint (`.pptx`)**、Word 表、300+ DPI PNG、ベクター SVG として完全オフラインで出力できます。
+**BioPanel Studio** は、生命科学・医学研究者のための軽量ネイティブデスクトップ図版レイアウトツールです。画像をドラッグ配置して余白やラベルを整えるだけで、**個別編集可能な PowerPoint (`.pptx`)**、Word 表、300+ DPI PNG、ベクター SVG として完全オフラインで出力できます。
 
 ## スクリーンショット
 
@@ -48,7 +48,7 @@
 - **蛍光顕微鏡マルチチャンネルグリッド**：`3×4`・`3×6`・`3×5` ボックスラベル・`2×4` の論文向けプリセット、自由な行列数、カラー回転チャンネルラベル、自動アスペクトフィル、パネル記号（`A`/`B`/`C`）、スケールバー設定に対応。
 - **フローサイトメトリー図版**：太黒 L 字矢印と論文向け細矢印、行ごとの X/Y 軸ラベル、Gating 見出し＋下線、右側 `% of Parent` 縦ラベル、軸を切らない収容表示、右クリック編集の UL/UR/LL/LR 象限パーセントに対応。
 - **個別編集可能な Office 出力**：外部ライブラリ不要の純 Python OOXML 生成エンジン（`python-pptx` 不要）を内蔵。画像・テキスト・回転ラベル・スケールバー・Gating 線・L 字矢印がすべて独立した PowerPoint オブジェクトとして出力され、Word 表コピーや 300+ DPI PNG / SVG 保存もワンクリックです。
-- **高速ネイティブ＆完全オフライン**：純 PyQt6 で瞬時に起動し、**100% ローカル・オフライン動作**（実験画像が外部へ送信されることはありません）。設定は `~/.biofigure_studio_memory.json` に自動保存（`.bfproj` 共有対応）され、左上 `🌐` から 5 言語を即時切替できます。
+- **高速ネイティブ＆完全オフライン**：純 PyQt6 で瞬時に起動し、**100% ローカル・オフライン動作**（実験画像が外部へ送信されることはありません）。設定は `~/.biopanel_studio_memory.json` に自動保存（`.bpproj` 共有対応）され、左上 `🌐` から 5 言語を即時切替できます。
 
 ---
 
@@ -67,22 +67,22 @@
 
 ## ダウンロード
 
-[**GitHub Releases**](https://github.com/AlanChang-2002/BioFigure_Studio/releases) からビルド済みアプリをそのままダウンロードできます（**Python 不要**）：
+[**GitHub Releases**](https://github.com/AlanChang-2002/BioPanel_Studio/releases) からビルド済みアプリをそのままダウンロードできます（**Python 不要**）：
 
 | プラットフォーム | ファイル名 | 起動方法 |
 | :--- | :--- | :--- |
-| **Windows** *(単一ファイル版)* | `BioFigure-Studio-Windows-x64.exe` | ダブルクリックでそのまま起動 |
-| **Windows** *(高速起動ポータブル版)* | `BioFigure-Studio-Windows-x64-portable.zip` | 展開して `BioFigure Studio.exe` を起動（即時起動） |
-| **macOS** *(Apple Silicon)* | `BioFigure-Studio-macOS-arm64.zip` | 展開して `BioFigure Studio.app` を起動 |
-| **Linux** *(ポータブル AppImage)* | `BioFigure-Studio-Linux-x86_64.AppImage` | 実行権限を付与（`chmod +x`）して起動 |
-| **Linux** *(Ubuntu / Debian)* | `BioFigure-Studio-Linux-amd64.deb` | `sudo apt install ./BioFigure-Studio-Linux-amd64.deb` |
+| **Windows** *(単一ファイル版)* | `BioPanel-Studio-Windows-x64.exe` | ダブルクリックでそのまま起動 |
+| **Windows** *(高速起動ポータブル版)* | `BioPanel-Studio-Windows-x64-portable.zip` | 展開して `BioPanel Studio.exe` を起動（即時起動） |
+| **macOS** *(Apple Silicon)* | `BioPanel-Studio-macOS-arm64.zip` | 展開して `BioPanel Studio.app` を起動 |
+| **Linux** *(ポータブル AppImage)* | `BioPanel-Studio-Linux-x86_64.AppImage` | 実行権限を付与（`chmod +x`）して起動 |
+| **Linux** *(Ubuntu / Debian)* | `BioPanel-Studio-Linux-amd64.deb` | `sudo apt install ./BioPanel-Studio-Linux-amd64.deb` |
 
 <details>
 <summary><strong>初回起動時に「開発元を検証できません」や「Windows によって PC が保護されました」と表示された場合</strong></summary>
 
 本ソフトはオープンソースであり、**完全にローカル・オフラインで動作**します（画像やデータが外部に送信されることはありません）。有料の Apple / Microsoft 商用証明書で署名されていないため、初回起動時のみセキュリティ警告が表示されることがあります：
 
-- **macOS**：**完了（Done）** をクリック → **システム設定 → プライバシーとセキュリティ** を開き、下部の **このまま開く（Open Anyway）** をクリック（またはターミナルで `xattr -rd com.apple.quarantine "/Applications/BioFigure Studio.app"` を実行）。
+- **macOS**：**完了（Done）** をクリック → **システム設定 → プライバシーとセキュリティ** を開き、下部の **このまま開く（Open Anyway）** をクリック（またはターミナルで `xattr -rd com.apple.quarantine "/Applications/BioPanel Studio.app"` を実行）。
 - **Windows**：**詳細情報（More info）** → **実行（Run anyway）** をクリック。
 
 </details>
@@ -102,8 +102,8 @@
 ### macOS / Linux / Windows（ターミナル）
 
 ```bash
-git clone https://github.com/AlanChang-2002/BioFigure_Studio.git
-cd BioFigure_Studio
+git clone https://github.com/AlanChang-2002/BioPanel_Studio.git
+cd BioPanel_Studio
 
 pip install -r requirements.txt
 python main.py
@@ -113,7 +113,7 @@ python main.py
 
 ```bash
 pip install -e .
-biofigure-studio
+biopanel-studio
 ```
 
 ---
@@ -124,10 +124,10 @@ biofigure-studio
 <summary><strong>ディレクトリ構成を表示</strong></summary>
 
 ```text
-BioFigure_Studio/
+BioPanel_Studio/
 ├── main.py                        # ネイティブ PyQt6 エントリーポイント
 ├── make_icons.py                  # HiDPI アプリアイコン生成スクリプト (PNG/ICO/ICNS)
-├── biofigure_studio/
+├── biopanel_studio/
 │   ├── __init__.py                # バージョン情報
 │   ├── i18n.py                    # 多言語モジュール (EN / 繁中 / 简中 / 日本語 / 한국어)
 │   ├── models.py                  # プリセット・状態正規化・JSON 自動保存ストア
@@ -147,7 +147,7 @@ BioFigure_Studio/
 
 </details>
 
-- **コントリビューション・翻訳追加**：Issue・PR・新しい言語翻訳を歓迎します。言語追加は [`biofigure_studio/i18n.py`](biofigure_studio/i18n.py) のみで完結します（詳しくは [`CONTRIBUTING.md`](CONTRIBUTING.md)）。
+- **コントリビューション・翻訳追加**：Issue・PR・新しい言語翻訳を歓迎します。言語追加は [`biopanel_studio/i18n.py`](biopanel_studio/i18n.py) のみで完結します（詳しくは [`CONTRIBUTING.md`](CONTRIBUTING.md)）。
 - **メンテナー**：[AlanChang-2002](https://github.com/AlanChang-2002)
 - **ライセンス**：[GNU General Public License v3.0 (GPL-3.0)](LICENSE)（PyQt6 と完全互換）。
 

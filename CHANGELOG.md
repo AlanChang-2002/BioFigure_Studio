@@ -1,6 +1,12 @@
 # Changelog
 
-All notable changes to **BioFigure Studio** will be documented in this file.
+All notable changes to **BioPanel Studio** (formerly *BioFigure Studio*) will be documented in this file.
+
+## [v2.1.3] - 2026-12-30
+
+### Changed
+- **Project rebranded to BioPanel Studio** (`AlanChang-2002/BioPanel_Studio`, Python package `biopanel_studio`, CLI `biopanel-studio`, project files `.bpproj`) to avoid naming conflicts with unrelated apps.
+- **Seamless backward compatibility**: Existing `~/.biofigure_studio_memory.json` libraries are automatically migrated to `~/.biopanel_studio_memory.json` on first launch, and project import continues to support legacy `.bfproj` and `.json` files alongside `.bpproj`.
 
 ## [v2.1.2] - 2026-12-30
 
