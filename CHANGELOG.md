@@ -2,6 +2,19 @@
 
 All notable changes to **BioFigure Studio** will be documented in this file.
 
+## [v2.1.2] - 2026-12-30
+
+### Fixed
+- **Cross-platform Redo shortcuts (`Ctrl+Y` / `Ctrl+Shift+Z` / `Cmd+Shift+Z`)**: Deduplicated `QKeySequence.keyBindings(StandardKey.Redo)` against explicit `Ctrl+Shift+Z` and `Ctrl+Y` bindings so Windows and Linux no longer hit ambiguous shortcut conflicts on `Ctrl+Y` and also support `Ctrl+Shift+Z`.
+- **Safe `.bfproj` export error handling**: Wrapped `_export_project_file()` in `try/except` with a clear error dialog instead of aborting when exporting to an unwritable, read-only, or disconnected path.
+- **Verified SVG export error handling**: Exported SVG now renders through a memory buffer, checks `QPainter.begin()`/`end()` and non-empty output, and reports write errors via an error dialog instead of silently claiming success.
+- **Lossless same-project multi-window conflict preservation**: Upgraded disk change detection with SHA-256 content hashing and 3-way conflict detection; when two open windows concurrently edit the same project, both versions are preserved automatically (creating a `(Conflict Copy)` for the second window's edits) with a clear user notification.
+- **`.bfproj` archive safety limits**: Enforced file count (`256`), `project.json` size (`16 MB`), and total uncompressed asset extraction (`512 MB`) limits during `.bfproj` import to guard against malformed/zip-bomb archives.
+
+### Improved
+- **Natural filename sorting for multi-file image placement**: Multi-selected or dropped images (`img1`, `img2`, …, `img10`) now fill grid slots in natural numerical order instead of lexicographical OS order.
+- **Resilient auto-save & close handling**: Auto-save and window close gracefully handle read-only/unwritable storage without crashing.
+
 ## [v2.1.1] - 2026-12-30
 
 ### Fixed

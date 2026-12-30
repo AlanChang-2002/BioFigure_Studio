@@ -40,6 +40,16 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
 MIME_CELL_SWAP = "application/x-biofigure-cell"
 
 _QUAD_NUM_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*%?\s*$")
+_NATURAL_SPLIT_RE = re.compile(r"(\d+)")
+
+
+def natural_sort_paths(paths: List[str]) -> List[str]:
+    """Sort file paths in human natural order (e.g. img1, img2, ..., img10)."""
+    def _key(p: str):
+        base = os.path.basename(p).lower()
+        parts = _NATURAL_SPLIT_RE.split(base)
+        return [int(tok) if tok.isdigit() else tok for tok in parts]
+    return sorted(paths, key=_key)
 
 
 def parse_quad_percentage(raw: str) -> Tuple[bool, str, Optional[float]]:
@@ -273,7 +283,7 @@ class FigureCanvasWidget(QWidget):
             p = url.toLocalFile()
             if p and os.path.isfile(p) and os.path.splitext(p)[1].lower() in IMAGE_EXTS:
                 paths.append(p)
-        return paths
+        return natural_sort_paths(paths) if len(paths) > 1 else paths
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         mime = event.mimeData()
@@ -571,7 +581,8 @@ class FigureCanvasWidget(QWidget):
         )
         if not files:
             return
-        self.place_images_from_cell(cell, files, status_key="status_loaded_images")
+        ordered = natural_sort_paths(files) if len(files) > 1 else files
+        self.place_images_from_cell(cell, ordered, status_key="status_loaded_images")
 
     def _show_context_menu(self, cell: Dict[str, Any], global_pos) -> None:
         menu = QMenu(self)

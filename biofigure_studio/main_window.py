@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import __version__
-from .canvas_widget import FigureCanvasWidget
+from .canvas_widget import FigureCanvasWidget, natural_sort_paths
 from .i18n import LANGUAGES, language_display_name, tr
 from .models import (
     ProjectStore,
@@ -857,13 +857,24 @@ class MainWindow(QMainWindow):
         self.act_about.triggered.connect(self._show_about_dialog)
         app_menu.addAction(self.act_about)
 
-        # Edit menu with Undo / Redo shortcuts (Ctrl+Z / Cmd+Z, Ctrl+Shift+Z / Ctrl+Y)
+        # Edit menu with Undo / Redo shortcuts (deduplicated across macOS/Windows/Linux)
         self.edit_menu = self.menuBar().addMenu(self._t("menu_edit"))
         self.act_undo = QAction(self._t("act_undo"), self)
         self.act_undo.setShortcut(QKeySequence.StandardKey.Undo)
         self.act_undo.triggered.connect(self._undo)
         self.act_redo = QAction(self._t("act_redo"), self)
-        self.act_redo.setShortcuts([QKeySequence.StandardKey.Redo, QKeySequence("Ctrl+Y")])
+        redo_seqs: List[QKeySequence] = []
+        seen_redo: set[str] = set()
+        for seq in (
+            *QKeySequence.keyBindings(QKeySequence.StandardKey.Redo),
+            QKeySequence("Ctrl+Shift+Z"),
+            QKeySequence("Ctrl+Y"),
+        ):
+            portable = seq.toString(QKeySequence.SequenceFormat.PortableText)
+            if portable and portable not in seen_redo:
+                seen_redo.add(portable)
+                redo_seqs.append(seq)
+        self.act_redo.setShortcuts(redo_seqs)
         self.act_redo.triggered.connect(self._redo)
         self.edit_menu.addAction(self.act_undo)
         self.edit_menu.addAction(self.act_redo)
@@ -1338,11 +1349,24 @@ class MainWindow(QMainWindow):
         self._save_timer.start()
 
     def _flush_save(self) -> None:
-        ts = self.store.save()
+        try:
+            ts = self.store.save()
+        except Exception as e:
+            self._show_status(self._t("status_save_failed", err=e))
+            return
         self._last_saved_ts = ts
         self.lbl_save.setText(self._t("save_saved_at", ts=ts))
-        if self.store.last_save_merged_external:
+        if self.store.last_save_merged_external or self.store.last_save_conflicts:
             self._refresh_project_list()
+        if self.store.last_save_conflicts:
+            names = ", ".join(self.store.last_save_conflicts)
+            self._show_status(self._t("status_conflict_saved", names=names))
+            if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+                QMessageBox.warning(
+                    self,
+                    self._t("dlg_conflict_title"),
+                    self._t("dlg_conflict_msg", names=names),
+                )
 
     def _on_canvas_state_changed(self) -> None:
         self._schedule_save()
@@ -1492,15 +1516,22 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self._t("dlg_export_proj_title"), f"{name}.bfproj", self._t("filter_bfproj")
         )
-        if path:
+        if not path:
+            return
+        try:
             info = self.store.export_project(path)
-            emb_cnt = int((info or {}).get("embedded_count", 0))
-            if emb_cnt > 0:
-                self._show_status(
-                    self._t("status_exported_proj_embedded", count=emb_cnt, name=os.path.basename(path))
-                )
-            else:
-                self._show_status(self._t("status_exported_proj", name=os.path.basename(path)))
+        except Exception as e:
+            QMessageBox.critical(
+                self, self._t("dlg_export_fail_title"), self._t("dlg_export_proj_fail_msg", err=e)
+            )
+            return
+        emb_cnt = int((info or {}).get("embedded_count", 0))
+        if emb_cnt > 0:
+            self._show_status(
+                self._t("status_exported_proj_embedded", count=emb_cnt, name=os.path.basename(path))
+            )
+        else:
+            self._show_status(self._t("status_exported_proj", name=os.path.basename(path)))
 
     def _import_project_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -1696,7 +1727,8 @@ class MainWindow(QMainWindow):
         cells = self.canvas._layout_cache.get("cells", [])
         if not cells:
             return
-        self.canvas.place_images_from_cell(cells[0], files, status_key="status_batch_images")
+        ordered = natural_sort_paths(files) if len(files) > 1 else files
+        self.canvas.place_images_from_cell(cells[0], ordered, status_key="status_batch_images")
 
     def _clear_images(self, confirm: bool = False) -> None:
         st = self._active_state()
@@ -1833,16 +1865,40 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
-        layout = compute_layout(self._active_mode(), self._active_state())
-        gen = QSvgGenerator()
-        gen.setFileName(path)
-        gen.setSize(QSize(int(layout["width"]), int(layout["height"])))
-        gen.setViewBox(QRectF(0, 0, layout["width"], layout["height"]))
-        painter = QPainter(gen)
-        render_figure(painter, self._active_mode(), self._active_state(), self.cache, show_placeholders=False)
-        painter.end()
+        try:
+            layout = compute_layout(self._active_mode(), self._active_state())
+            buf = QBuffer()
+            if not buf.open(QIODevice.OpenModeFlag.WriteOnly):
+                raise OSError("Could not open SVG buffer")
+            gen = QSvgGenerator()
+            gen.setOutputDevice(buf)
+            gen.setSize(QSize(int(layout["width"]), int(layout["height"])))
+            gen.setViewBox(QRectF(0, 0, layout["width"], layout["height"]))
+            painter = QPainter()
+            if not painter.begin(gen):
+                raise OSError("Could not initialize SVG painter")
+            try:
+                render_figure(painter, self._active_mode(), self._active_state(), self.cache, show_placeholders=False)
+            finally:
+                ended = painter.end()
+            del painter, gen
+            buf.close()
+            svg_bytes = bytes(buf.data())
+            if not ended or not svg_bytes:
+                raise OSError("Generated SVG content is empty")
+            Path(path).write_bytes(svg_bytes)
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                self._t("dlg_export_fail_title"),
+                self._t("dlg_export_svg_fail_msg", path=path, err=e),
+            )
+            return
         self._show_status(self._t("status_exported_svg", name=os.path.basename(path)))
 
     def closeEvent(self, event) -> None:
-        self.store.save()
+        try:
+            self.store.save()
+        except Exception:
+            pass
         super().closeEvent(event)

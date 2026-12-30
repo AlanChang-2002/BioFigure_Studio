@@ -22,12 +22,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from PyQt6.QtCore import QEvent, QMimeData, QPointF, QSize, Qt, QUrl
-from PyQt6.QtGui import QColor, QDropEvent, QImage, QKeyEvent, QMouseEvent, QPainter
+from PyQt6.QtGui import QColor, QDropEvent, QImage, QKeyEvent, QKeySequence, QMouseEvent, QPainter
 from PyQt6.QtSvg import QSvgGenerator
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from biofigure_studio import __version__
-from biofigure_studio.canvas_widget import QuadEditDialog, parse_quad_percentage
+from biofigure_studio.canvas_widget import QuadEditDialog, natural_sort_paths, parse_quad_percentage
 from biofigure_studio.i18n import LANGUAGES, TRANSLATIONS
 from biofigure_studio.main_window import AboutDialog, GITHUB_REPO_URL, MainWindow
 from biofigure_studio.models import ProjectStore, has_custom_preset_content
@@ -317,9 +317,63 @@ def verify_app_functionality() -> None:
         win.store.import_project(str(legacy_bfproj))
         assert len(win.store.last_import_missing) == 1
         assert win.store.delete_active() is True
+        # 8. Redo shortcuts deduplicated (no ambiguous Ctrl+Y on Windows/Linux) + natural sort
+        redo_portable = [
+            seq.toString(QKeySequence.SequenceFormat.PortableText)
+            for seq in win.act_redo.shortcuts()
+        ]
+        assert len(redo_portable) == len(set(redo_portable)), f"Duplicate Redo shortcuts: {redo_portable}"
+        assert "Ctrl+Y" in redo_portable and "Ctrl+Shift+Z" in redo_portable, f"Missing Redo bindings: {redo_portable}"
+        assert natural_sort_paths(["img10.png", "img2.png", "img1.png", "img11.png"]) == [
+            "img1.png", "img2.png", "img10.png", "img11.png"
+        ]
+
+        # 9. Export .bfproj & SVG error handling on unwritable paths (must show error dialog, never abort)
+        win.store.add_project("Export Test Clean", "fluorescence")
+        win._load_active_project_into_ui()
+        win._active_state()["images"]["0,0"] = sample_imgs[1]
+        orig_get_save = QFileDialog.getSaveFileName
+        orig_critical = QMessageBox.critical
+        critical_calls = []
+        try:
+            QMessageBox.critical = lambda *args, **kwargs: critical_calls.append(args)
+            bad_bf_target = str(tmp / "nonexistent_dir_xyz" / "out.bfproj")
+            QFileDialog.getSaveFileName = lambda *args, **kwargs: (bad_bf_target, "")
+            win._export_project_file()
+            assert len(critical_calls) == 1, "Failed .bfproj export must report critical error dialog"
+
+            bad_svg_target = str(tmp / "nonexistent_dir_xyz" / "out.svg")
+            QFileDialog.getSaveFileName = lambda *args, **kwargs: (bad_svg_target, "")
+            win._export_svg()
+            assert len(critical_calls) == 2, "Failed SVG export must report critical error dialog"
+            assert not Path(bad_svg_target).exists()
+
+            good_svg_target = str(tmp / "verified_export.svg")
+            QFileDialog.getSaveFileName = lambda *args, **kwargs: (good_svg_target, "")
+            win._export_svg()
+            assert len(critical_calls) == 2, "Valid SVG export should not trigger critical dialog"
+            assert Path(good_svg_target).exists() and Path(good_svg_target).stat().st_size > 200
+            ET.fromstring(Path(good_svg_target).read_text(encoding="utf-8"))
+        finally:
+            QFileDialog.getSaveFileName = orig_get_save
+            QMessageBox.critical = orig_critical
+
+        # 10. .bfproj ZIP entry count limit (zip-bomb guard)
+        bomb_bfproj = tmp / "too_many_entries.bfproj"
+        with zipfile.ZipFile(bomb_bfproj, "w") as zf:
+            zf.writestr("project.json", json.dumps({"name": "Bomb", "mode": "fluorescence", "fluorescence": {}}))
+            for idx in range(260):
+                zf.writestr(f"assets/{idx:03d}.png", b"x")
+        bomb_rejected = False
+        try:
+            win.store.import_project(str(bomb_bfproj))
+        except ValueError:
+            bomb_rejected = True
+        assert bomb_rejected, "Archive exceeding file-count safety limit must be rejected"
+
         win.close()
 
-        # 8. Concurrent two-window save preserves both windows' projects
+        # 11. Concurrent two-window save preserves both different-project edits AND same-project conflicts
         s1 = ProjectStore(path=mem_path)
         s2 = ProjectStore(path=mem_path)
         s1.add_project("Window 1 Project", "fluorescence")
@@ -330,7 +384,21 @@ def verify_app_functionality() -> None:
         assert "Window 1 Project" in names_on_disk, "Window 2 overwrote Window 1's new project!"
         assert "Window 2 Edited" in names_on_disk, "Window 2's edit was lost!"
 
-        # 9. Corrupted memory.json creates .bak backup before resetting
+        # Same-project concurrent edit: BOTH edits preserved via automatic Conflict Copy
+        c1 = ProjectStore(path=mem_path)
+        c2 = ProjectStore(path=mem_path)
+        c1.active_project()["fluorescence"]["col_labels"][0] = "SameProj From A"
+        c1.save()
+        c2.active_project()["fluorescence"]["col_labels"][0] = "SameProj From B"
+        c2.save()
+        assert len(c2.last_save_conflicts) == 1, f"Expected 1 conflict copy, got {c2.last_save_conflicts}"
+        c3 = ProjectStore(path=mem_path)
+        all_col0 = {p["fluorescence"]["col_labels"][0] for p in c3.projects}
+        assert "SameProj From A" in all_col0 and "SameProj From B" in all_col0, (
+            f"Same-project conflict lost an edit! col_labels[0] values: {all_col0}"
+        )
+
+        # 12. Corrupted memory.json creates .bak backup before resetting
         corrupt_mem = tmp / "corrupt_memory.json"
         corrupt_mem.write_text("{truncated json!!!", encoding="utf-8")
         recovered = ProjectStore(path=corrupt_mem)

@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================================
-REM BioFigure Studio v2.1.1 - Windows One-Click Launcher
+REM BioFigure Studio v2.1.2 - Windows One-Click Launcher
 REM Extract the downloaded ZIP archive first, then double-click this file.
 REM Installs PyQt6 automatically on first run and starts the GUI without a console.
 REM ============================================================================

@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import copy
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,10 @@ from .i18n import DEFAULT_LANGUAGE, SUPPORTED_LANG_CODES, detect_system_language
 MEMORY_PATH = Path.home() / ".biofigure_studio_memory.json"
 
 VALID_MODES = {"fluorescence", "flow"}
+
+MAX_BFPROJ_UNCOMPRESSED_BYTES = 512 * 1024 * 1024  # 512 MB total extracted assets cap
+MAX_BFPROJ_JSON_BYTES = 16 * 1024 * 1024           # 16 MB project.json cap
+MAX_BFPROJ_FILES = 256
 
 DEFAULT_CHANNEL_COLORS = [
     "#15803D",  # Green
@@ -540,18 +545,20 @@ class ProjectStore:
         self.recovery_backup_path: Optional[Path] = None
         self.last_import_missing: List[Dict[str, str]] = []
         self.last_save_merged_external: bool = False
+        self.last_save_conflicts: List[str] = []
         self._deleted_ids: Set[str] = set()
         self._dirty_ids: Set[str] = set()
         self._lang_dirty: bool = False
-        self._last_disk_sig: Optional[Tuple[int, int]] = None
+        self._last_disk_sig: Optional[Tuple[int, int, str]] = None
         self._synced_fingerprints: Dict[str, str] = {}
         self.data: Dict[str, Any] = self._load()
         self._capture_synced_state()
 
-    def _disk_signature(self) -> Optional[Tuple[int, int]]:
+    def _disk_signature(self) -> Optional[Tuple[int, int, str]]:
         try:
             st = self.path.stat()
-            return (st.st_mtime_ns, st.st_size)
+            digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
+            return (st.st_mtime_ns, st.st_size, digest)
         except OSError:
             return None
 
@@ -679,6 +686,9 @@ class ProjectStore:
 
         merged: List[Dict[str, Any]] = []
         seen: Set[str] = set()
+        conflict_copies: List[Dict[str, Any]] = []
+        used_ids: Set[str] = {p["id"] for p in disk_projects} | {p["id"] for p in local_projects}
+        active_id = self.data.get("active_project_id")
 
         # 1. Start from disk projects (preserves new projects & edits from other windows)
         for dp in disk_projects:
@@ -686,13 +696,43 @@ class ProjectStore:
             if pid in self._deleted_ids:
                 continue
             if pid in local_by_id and pid in locally_modified:
-                merged.append(local_by_id[pid])
+                lp = local_by_id[pid]
+                base_fp = self._synced_fingerprints.get(pid)
+                disk_fp = _project_fingerprint(dp)
+                local_fp = _project_fingerprint(lp)
+                disk_changed = (base_fp is not None) and (disk_fp != base_fp)
+                local_changed = (base_fp is None) or (local_fp != base_fp)
+                if disk_changed and local_changed and disk_fp != local_fp:
+                    # True same-project concurrent conflict: keep disk version AND preserve local edit as conflict copy
+                    merged.append(dp)
+                    conflict_proj = copy.deepcopy(lp)
+                    new_cid = uuid.uuid4().hex[:10]
+                    while new_cid in used_ids:
+                        new_cid = uuid.uuid4().hex[:10]
+                    used_ids.add(new_cid)
+                    suffix = tr("conflict_copy_suffix", self.get_language())
+                    conflict_proj["id"] = new_cid
+                    conflict_proj["name"] = f"{conflict_proj['name']} {suffix}"
+                    conflict_proj["updated_at"] = time.strftime("%Y-%m-%d %H:%M")
+                    conflict_copies.append(conflict_proj)
+                    self.last_save_conflicts.append(conflict_proj["name"])
+                    if active_id == pid:
+                        active_id = new_cid
+                        self.data["active_project_id"] = new_cid
+                elif local_changed:
+                    merged.append(lp)
+                else:
+                    merged.append(dp)
             else:
                 merged.append(dp)
             seen.add(pid)
 
-        # 2. Append any projects created in this window (or actively selected local projects)
-        active_id = self.data.get("active_project_id")
+        # 2. Append any conflict copies created above
+        for cp in conflict_copies:
+            merged.append(cp)
+            seen.add(cp["id"])
+
+        # 3. Append any projects created in this window (or actively selected local projects)
         for lp in local_projects:
             pid = lp["id"]
             if pid in seen or pid in self._deleted_ids:
@@ -733,6 +773,7 @@ class ProjectStore:
 
         lock_path = self.path.with_name(f"{self.path.name}.lock")
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.last_save_conflicts = []
         with _file_lock(lock_path):
             self.last_save_merged_external = self._merge_with_disk_locked()
             tmp = self.path.with_name(
@@ -888,9 +929,22 @@ class ProjectStore:
         try:
             if zipfile.is_zipfile(src):
                 with zipfile.ZipFile(src, "r") as zf:
+                    infos = zf.infolist()
+                    if len(infos) > MAX_BFPROJ_FILES:
+                        raise ValueError(f"Archive contains too many entries ({len(infos)} > {MAX_BFPROJ_FILES})")
+                    declared_total = sum(max(0, info.file_size) for info in infos)
+                    if declared_total > MAX_BFPROJ_UNCOMPRESSED_BYTES:
+                        raise ValueError("Archive uncompressed size exceeds safety limit (512 MB)")
                     if "project.json" not in zf.namelist():
                         raise ValueError("Archive is missing project.json")
-                    raw = json.loads(zf.read("project.json").decode("utf-8"))
+                    pj_info = zf.getinfo("project.json")
+                    if pj_info.file_size > MAX_BFPROJ_JSON_BYTES:
+                        raise ValueError("project.json exceeds maximum allowed size")
+                    with zf.open(pj_info, "r") as pj_f:
+                        pj_bytes = pj_f.read(MAX_BFPROJ_JSON_BYTES + 1)
+                    if len(pj_bytes) > MAX_BFPROJ_JSON_BYTES:
+                        raise ValueError("project.json exceeds maximum allowed size")
+                    raw = json.loads(pj_bytes.decode("utf-8"))
                     proj = validate_and_normalize_project(raw, strict=True)
                     proj["id"] = new_id
 
@@ -899,6 +953,7 @@ class ProjectStore:
                         target_assets = self.assets_dir / new_id
                         extracted_map: Dict[str, str] = {}
                         zf_names = set(zf.namelist())
+                        total_extracted = 0
                         for mode_key in ("fluorescence", "flow"):
                             mode_emb = emb.get(mode_key)
                             if not isinstance(mode_emb, dict):
@@ -922,7 +977,14 @@ class ProjectStore:
                                     if dest.exists():
                                         dest = target_assets / f"{uuid.uuid4().hex[:6]}_{safe_file}"
                                     with zf.open(norm_arc, "r") as src_f, open(dest, "wb") as dst_f:
-                                        shutil.copyfileobj(src_f, dst_f)
+                                        while True:
+                                            chunk = src_f.read(65536)
+                                            if not chunk:
+                                                break
+                                            total_extracted += len(chunk)
+                                            if total_extracted > MAX_BFPROJ_UNCOMPRESSED_BYTES:
+                                                raise ValueError("Archive uncompressed size exceeds safety limit (512 MB)")
+                                            dst_f.write(chunk)
                                     extracted_map[norm_arc] = str(dest)
                                 proj[mode_key]["images"][slot_key] = extracted_map[norm_arc]
             else:
